@@ -1,0 +1,142 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    @apply bg-charcoal text-cream font-body antialiased;
+    background-image: url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.02'%3E%3Crect width='20' height='20'/%3E%3Crect x='20' y='20' width='20' height='20'/%3E%3C/g%3E%3C/svg%3E");
+  }
+
+  h1, h2, h3 {
+    @apply font-display;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-charcoal-800;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-charcoal-500 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-gold;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-gold text-charcoal font-semibold px-6 py-2.5 rounded-lg hover:bg-gold-400 active:bg-gold-600 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply bg-charcoal-700 text-cream border border-charcoal-500 font-semibold px-6 py-2.5 rounded-lg hover:bg-charcoal-600 hover:border-gold transition-all duration-200 disabled:opacity-50;
+  }
+
+  .btn-ghost {
+    @apply text-cream/70 hover:text-cream hover:bg-charcoal-700 px-4 py-2 rounded-lg transition-all duration-200;
+  }
+
+  .card {
+    @apply bg-charcoal-800 border border-charcoal-700 rounded-xl;
+  }
+
+  .input {
+    @apply bg-charcoal-700 border border-charcoal-600 text-cream rounded-lg px-4 py-2.5 w-full placeholder:text-cream/40 focus:outline-none focus:ring-2 focus:ring-gold/50 focus:border-gold transition-all duration-200;
+  }
+
+  .badge {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+  }
+
+  .nav-link {
+    @apply text-cream/70 hover:text-cream hover:bg-charcoal-700 px-3 py-2 rounded-lg transition-all duration-200 flex items-center gap-2;
+  }
+
+  .nav-link.active {
+    @apply text-gold bg-gold/10;
+  }
+
+  .glass {
+    @apply bg-white/5 backdrop-blur-sm border border-white/10;
+  }
+
+  .section-title {
+    @apply font-display text-2xl font-bold text-cream;
+  }
+
+  .text-muted {
+    @apply text-cream/60;
+  }
+
+  .glow-gold {
+    box-shadow: 0 0 20px rgba(201, 162, 39, 0.4);
+  }
+
+  /* Chess board theme overrides */
+  .board-theme-classic .piece-square-light {
+    background-color: #f0d9b5;
+  }
+  .board-theme-classic .piece-square-dark {
+    background-color: #b58863;
+  }
+
+  /* Rating change animation */
+  .rating-up {
+    @apply text-green-400;
+    animation: fadeInUp 0.5s ease-out;
+  }
+  .rating-down {
+    @apply text-red-400;
+    animation: fadeInUp 0.5s ease-out;
+  }
+
+  /* Move classification colors */
+  .move-brilliant { @apply text-cyan-400; }
+  .move-great { @apply text-blue-400; }
+  .move-best { @apply text-green-400; }
+  .move-normal { @apply text-cream; }
+  .move-inaccuracy { @apply text-yellow-400; }
+  .move-mistake { @apply text-orange-400; }
+  .move-blunder { @apply text-red-400; }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .animate-count {
+    animation: countUp 0.8s ease-out;
+  }
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes countUp {
+  from { transform: scale(0.5); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* Chess piece pulse on check */
+.piece-in-check {
+  animation: checkPulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes checkPulse {
+  from { filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.8)); }
+  to { filter: drop-shadow(0 0 15px rgba(239, 68, 68, 1)); }
+}

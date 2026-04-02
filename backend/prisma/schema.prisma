@@ -1,0 +1,241 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  avatar       String?
+  rating       Int      @default(1200)
+  gamesPlayed  Int      @default(0)
+  wins         Int      @default(0)
+  losses       Int      @default(0)
+  draws        Int      @default(0)
+  bio          String?
+  country      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  gamesAsWhite             Game[]                  @relation("WhitePlayer")
+  gamesAsBlack             Game[]                  @relation("BlackPlayer")
+  sentFriendRequests       Friendship[]            @relation("Requester")
+  receivedFriendRequests   Friendship[]            @relation("Addressee")
+  sentMessages             Message[]               @relation("Sender")
+  receivedMessages         Message[]               @relation("Receiver")
+  lessonProgress           UserLessonProgress[]
+  puzzleAttempts           UserPuzzleAttempt[]
+  notifications            Notification[]
+  tournamentParticipations TournamentParticipant[]
+  refreshTokens            RefreshToken[]
+  ratingHistory            RatingHistory[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model RatingHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  rating    Int
+  gameId    String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("rating_history")
+}
+
+model Game {
+  id                String    @id @default(cuid())
+  whitePlayerId     String
+  blackPlayerId     String
+  pgn               String?
+  result            String?
+  resultReason      String?
+  timeControl       String
+  gameType          String    @default("casual")
+  fen               String?
+  startedAt         DateTime  @default(now())
+  endedAt           DateTime?
+  rated             Boolean   @default(false)
+  whiteRatingBefore Int?
+  blackRatingBefore Int?
+  whiteRatingAfter  Int?
+  blackRatingAfter  Int?
+
+  whitePlayer User   @relation("WhitePlayer", fields: [whitePlayerId], references: [id])
+  blackPlayer User   @relation("BlackPlayer", fields: [blackPlayerId], references: [id])
+  moves       Move[]
+
+  @@map("games")
+}
+
+model Move {
+  id         String   @id @default(cuid())
+  gameId     String
+  moveNumber Int
+  san        String
+  uci        String?
+  fen        String
+  timeTaken  Float?
+  evaluation Float?
+  createdAt  DateTime @default(now())
+  game       Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@map("moves")
+}
+
+model Friendship {
+  id          String   @id @default(cuid())
+  requesterId String
+  addresseeId String
+  status      String   @default("PENDING") // PENDING | ACCEPTED | BLOCKED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  requester User @relation("Requester", fields: [requesterId], references: [id])
+  addressee User @relation("Addressee", fields: [addresseeId], references: [id])
+
+  @@unique([requesterId, addresseeId])
+  @@map("friendships")
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  senderId   String
+  receiverId String
+  content    String
+  read       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  sender   User @relation("Sender", fields: [senderId], references: [id])
+  receiver User @relation("Receiver", fields: [receiverId], references: [id])
+
+  @@map("messages")
+}
+
+model LessonCategory {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  icon        String?
+  order       Int      @default(0)
+  lessons     Lesson[]
+
+  @@map("lesson_categories")
+}
+
+model Lesson {
+  id         String               @id @default(cuid())
+  categoryId String
+  title      String
+  content    String
+  difficulty String
+  puzzleFen  String?
+  solution   String?
+  order      Int                  @default(0)
+  createdAt  DateTime             @default(now())
+
+  category LessonCategory       @relation(fields: [categoryId], references: [id])
+  progress UserLessonProgress[]
+
+  @@map("lessons")
+}
+
+model UserLessonProgress {
+  id          String    @id @default(cuid())
+  userId      String
+  lessonId    String
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+
+  user   User   @relation(fields: [userId], references: [id])
+  lesson Lesson @relation(fields: [lessonId], references: [id])
+
+  @@unique([userId, lessonId])
+  @@map("user_lesson_progress")
+}
+
+model Puzzle {
+  id       String              @id @default(cuid())
+  fen      String
+  solution String
+  rating   Int                 @default(1500)
+  theme    String?
+  source   String?
+  attempts UserPuzzleAttempt[]
+
+  @@map("puzzles")
+}
+
+model UserPuzzleAttempt {
+  id          String   @id @default(cuid())
+  userId      String
+  puzzleId    String
+  solved      Boolean
+  timeTaken   Float?
+  attemptedAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id])
+  puzzle Puzzle @relation(fields: [puzzleId], references: [id])
+
+  @@map("user_puzzle_attempts")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // FRIEND_REQUEST | FRIEND_ACCEPTED | GAME_INVITE | GAME_STARTED | TOURNAMENT_STARTING | MESSAGE | ACHIEVEMENT
+  content   String
+  read      Boolean  @default(false)
+  relatedId String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model Tournament {
+  id          String                  @id @default(cuid())
+  name        String
+  timeControl String
+  startTime   DateTime
+  status      String                  @default("UPCOMING") // UPCOMING | ONGOING | COMPLETED
+  maxPlayers  Int                     @default(16)
+  createdAt   DateTime                @default(now())
+
+  participants TournamentParticipant[]
+
+  @@map("tournaments")
+}
+
+model TournamentParticipant {
+  id           String   @id @default(cuid())
+  tournamentId String
+  userId       String
+  score        Float    @default(0)
+  joinedAt     DateTime @default(now())
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id])
+  user       User       @relation(fields: [userId], references: [id])
+
+  @@unique([tournamentId, userId])
+  @@map("tournament_participants")
+}

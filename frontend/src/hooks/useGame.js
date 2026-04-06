@@ -1,5 +1,4 @@
 import { useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { getSocket } from '../services/socketService.js';
 import { useGameStore } from '../store/gameStore.js';
@@ -8,12 +7,17 @@ import { useSound } from './useSound.js';
 
 export function useGame(gameId) {
   const socket = getSocket();
-  const navigate = useNavigate();
   const { user } = useAuthStore();
   const { play } = useSound();
   const {
-    game, chess, applyMove, updateClock, setGameOver, setDrawOffer,
-    playerColor, isSpectator, drawOffer, isGameActive,
+    applyMove,
+    updateClock,
+    setGameOver,
+    setDrawOffer,
+    playerColor,
+    isSpectator,
+    drawOffer,
+    isGameActive,
   } = useGameStore();
 
   useEffect(() => {
@@ -25,7 +29,6 @@ export function useGame(gameId) {
       applyMove(data);
       if (data.clock) updateClock(data.clock);
 
-      // Sound
       if (data.move?.san?.includes('x')) play('capture');
       else if (data.move?.san?.includes('O-O')) play('castle');
       else play('move');
@@ -41,21 +44,28 @@ export function useGame(gameId) {
       play('gameEnd');
       setGameOver(data);
 
-      const resultMsg = data.result === 'draw'
-        ? 'Game drawn!'
-        : `${data.result === playerColor ? 'You win!' : 'You lose!'} (${data.reason})`;
-      toast(resultMsg, { duration: 6000, icon: data.result === playerColor ? '🏆' : '💀' });
+      const message = data.result === 'draw'
+        ? `Game drawn by ${data.reason || 'agreement'}`
+        : `${data.result === playerColor ? 'You won' : 'You lost'} by ${data.reason || 'result'}`;
+
+      if (data.result === 'draw') {
+        toast(message, { duration: 7000 });
+      } else if (data.result === playerColor) {
+        toast.success(message, { duration: 7000 });
+      } else {
+        toast.error(message, { duration: 7000 });
+      }
     };
 
     const handleDrawOffered = ({ byUserId }) => {
       if (byUserId !== user?.id) {
         setDrawOffer(byUserId);
-        toast('Opponent offers a draw', { icon: '🤝', duration: 10000 });
+        toast('Opponent offers a draw', { duration: 10000 });
       }
     };
 
     const handleDrawDeclined = () => {
-      toast('Draw offer declined', { icon: '❌' });
+      toast('Draw offer declined');
     };
 
     const handleMoveError = ({ error }) => {
@@ -79,7 +89,7 @@ export function useGame(gameId) {
       socket.off('move_error', handleMoveError);
       socket.emit('leave_game', { gameId });
     };
-  }, [socket, gameId]);
+  }, [socket, gameId, applyMove, updateClock, play, setGameOver, playerColor, user?.id, setDrawOffer]);
 
   const makeMove = useCallback((san, timeTaken) => {
     if (!socket || !isGameActive || isSpectator) return;
@@ -94,20 +104,20 @@ export function useGame(gameId) {
   const offerDraw = useCallback(() => {
     if (!socket || !isGameActive || isSpectator) return;
     socket.emit('offer_draw', { gameId });
-    toast('Draw offer sent', { icon: '🤝' });
+    toast.success('Draw offer sent');
   }, [socket, gameId, isGameActive, isSpectator]);
 
   const acceptDraw = useCallback(() => {
     if (!socket) return;
     socket.emit('accept_draw', { gameId });
     setDrawOffer(null);
-  }, [socket, gameId]);
+  }, [socket, gameId, setDrawOffer]);
 
   const declineDraw = useCallback(() => {
     if (!socket) return;
     socket.emit('decline_draw', { gameId });
     setDrawOffer(null);
-  }, [socket, gameId]);
+  }, [socket, gameId, setDrawOffer]);
 
   return { makeMove, resign, offerDraw, acceptDraw, declineDraw, drawOffer };
 }

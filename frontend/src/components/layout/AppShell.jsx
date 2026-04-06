@@ -1,28 +1,27 @@
 import { useState } from 'react';
 import { NavLink, useNavigate, Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useAuthStore } from '../../store/authStore.js';
 import { useNotificationStore } from '../../store/notificationStore.js';
-import NotificationBell from '../NotificationBell.jsx';
+import ThemeToggle from '../ThemeToggle.jsx';
 
 const NAV = [
-  { to: '/dashboard', icon: HomeIcon,       label: 'Home'        },
-  { to: '/play',      icon: PlayIcon,        label: 'Play'        },
-  { to: '/puzzles',   icon: PuzzleIcon,      label: 'Puzzles'     },
-  { to: '/learn',     icon: LearnIcon,       label: 'Learn'       },
-  { to: '/analysis',  icon: AnalysisIcon,    label: 'Analysis',   exact: false },
-  { to: '/tournaments',icon: TrophyIcon,     label: 'Tournaments' },
-  { to: '/leaderboard',icon: LeaderboardIcon,label: 'Leaderboard' },
-  { to: '/friends',   icon: FriendsIcon,     label: 'Friends'     },
-  { to: '/messages',  icon: MessageIcon,     label: 'Messages'    },
+  { to: '/dashboard', icon: HomeIcon, label: 'Home' },
+  { to: '/play', icon: PlayIcon, label: 'Play' },
+  { to: '/puzzles', icon: PuzzleIcon, label: 'Puzzles' },
+  { to: '/learn', icon: LearnIcon, label: 'Learn' },
+  { to: '/analysis', icon: AnalysisIcon, label: 'Analysis' },
+  { to: '/tournaments', icon: TrophyIcon, label: 'Tournaments' },
+  { to: '/leaderboard', icon: LeaderboardIcon, label: 'Leaderboard' },
+  { to: '/friends', icon: FriendsIcon, label: 'Friends' },
+  { to: '/messages', icon: MessageIcon, label: 'Messages' },
 ];
 
 export default function AppShell({ children }) {
   const { user, logout } = useAuthStore();
   const { unreadCount } = useNotificationStore();
   const navigate = useNavigate();
-  const [expanded, setExpanded] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
@@ -30,183 +29,172 @@ export default function AppShell({ children }) {
   };
 
   return (
-    <div className="flex h-screen bg-charcoal overflow-hidden">
-      {/* ── Left Sidebar ── */}
-      <motion.aside
-        animate={{ width: expanded ? 220 : 64 }}
-        transition={{ duration: 0.2, ease: 'easeInOut' }}
-        className="flex flex-col bg-charcoal-900 border-r border-charcoal-700 shrink-0 z-30 overflow-hidden"
-        onMouseEnter={() => setExpanded(true)}
-        onMouseLeave={() => { setExpanded(false); setProfileOpen(false); }}
-      >
-        {/* Logo */}
-        <div className="h-14 flex items-center px-4 border-b border-charcoal-700 shrink-0">
-          <Link to="/dashboard" className="flex items-center gap-3 min-w-0">
-            <span className="text-2xl shrink-0">♔</span>
-            <AnimatePresence>
-              {expanded && (
-                <motion.span
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="font-display text-lg font-bold text-gold whitespace-nowrap"
-                >
-                  ChessMaster
-                </motion.span>
-              )}
-            </AnimatePresence>
+    <div className="flex min-h-screen bg-charcoal-900 text-cream">
+      <aside className="hidden w-[236px] shrink-0 border-r border-charcoal-700 bg-charcoal-950 xl:flex xl:flex-col">
+        <div className="px-5 py-5">
+          <Link to="/dashboard" className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-forest font-bold text-white shadow-[inset_0_-3px_0_rgba(0,0,0,0.22)]">
+              C
+            </div>
+            <div>
+              <p className="text-lg font-bold leading-none">ChessMaster</p>
+              <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-cream/40">Play chess</p>
+            </div>
           </Link>
         </div>
 
-        {/* Nav links */}
-        <nav className="flex-1 py-3 space-y-0.5 overflow-hidden">
+        <div className="px-3">
+          <Link to="/play" className="btn-primary flex w-full items-center justify-center py-3 text-sm">
+            New Game
+          </Link>
+        </div>
+
+        <nav className="flex-1 space-y-1 px-3 py-5">
           {NAV.map(({ to, icon: Icon, label }) => (
             <NavLink
               key={to}
               to={to}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-4 py-2.5 transition-colors group relative ${
-                  isActive
-                    ? 'bg-gold/15 text-gold border-r-2 border-gold'
-                    : 'text-cream/60 hover:bg-charcoal-700 hover:text-cream'
+                `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition-colors ${
+                  isActive ? 'bg-charcoal-700 text-cream' : 'text-cream/65 hover:bg-charcoal-800 hover:text-cream'
                 }`
               }
             >
-              <Icon className="w-5 h-5 shrink-0" />
-              <AnimatePresence>
-                {expanded && (
-                  <motion.span
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="text-sm font-medium whitespace-nowrap"
-                  >
-                    {label}
-                    {label === 'Messages' && unreadCount > 0 && (
-                      <span className="ml-2 bg-gold text-charcoal text-xs font-bold px-1.5 rounded-full">
-                        {unreadCount}
-                      </span>
-                    )}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-              {/* Tooltip when collapsed */}
-              {!expanded && (
-                <div className="absolute left-full ml-2 px-2 py-1 bg-charcoal-700 text-cream text-xs rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50 shadow-lg">
-                  {label}
-                </div>
+              <Icon className="h-5 w-5 shrink-0" />
+              <span className="flex-1">{label}</span>
+              {label === 'Messages' && unreadCount > 0 && (
+                <span className="rounded-full bg-forest px-2 py-0.5 text-[11px] font-bold text-white">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
               )}
             </NavLink>
           ))}
         </nav>
 
-        {/* Bottom: notifications + profile */}
-        <div className="border-t border-charcoal-700 py-3 space-y-0.5 shrink-0">
-          {/* Notification */}
-          <div className="flex items-center gap-3 px-4 py-2.5 text-cream/60 hover:bg-charcoal-700 hover:text-cream transition-colors cursor-pointer">
-            <div className="relative shrink-0">
-              <BellIcon className="w-5 h-5" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-gold text-charcoal text-xs font-bold rounded-full flex items-center justify-center leading-none">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </div>
-            {expanded && <span className="text-sm font-medium">Notifications</span>}
-          </div>
-
-          {/* Settings */}
-          <NavLink
-            to="/settings"
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-4 py-2.5 transition-colors ${isActive ? 'text-gold' : 'text-cream/60 hover:bg-charcoal-700 hover:text-cream'}`
-            }
-          >
-            <SettingsIcon className="w-5 h-5 shrink-0" />
-            {expanded && <span className="text-sm font-medium">Settings</span>}
-          </NavLink>
-
-          {/* Profile */}
-          <div className="relative">
-            <button
-              onClick={() => setProfileOpen(!profileOpen)}
-              className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-charcoal-700 transition-colors"
-            >
-              <div className="w-7 h-7 rounded-full bg-gold/20 border border-gold/40 flex items-center justify-center text-xs font-bold text-gold shrink-0 overflow-hidden">
+        <div className="border-t border-charcoal-700 p-3">
+          <div className="chesscom-panel p-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl bg-forest/15 text-base font-bold text-forest-light">
                 {user?.avatar
-                  ? <img src={user.avatar} alt="" className="w-full h-full object-cover" />
+                  ? <img src={user.avatar} alt="" className="h-full w-full object-cover" />
                   : user?.username?.[0]?.toUpperCase()}
               </div>
-              <AnimatePresence>
-                {expanded && (
-                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 text-left min-w-0">
-                    <p className="text-sm font-medium truncate">{user?.username}</p>
-                    <p className="text-xs text-gold">{user?.rating}</p>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </button>
-
-            <AnimatePresence>
-              {profileOpen && expanded && (
-                <motion.div
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="absolute bottom-full left-2 right-2 mb-1 bg-charcoal-800 border border-charcoal-600 rounded-xl shadow-2xl py-1 overflow-hidden"
-                >
-                  <Link to={`/profile/${user?.username}`} className="block px-4 py-2 text-sm hover:bg-charcoal-700 transition-colors">
-                    View Profile
-                  </Link>
-                  <button onClick={handleLogout} className="w-full text-left px-4 py-2 text-sm text-red-400 hover:bg-charcoal-700 transition-colors">
-                    Sign Out
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{user?.username}</p>
+                <p className="truncate text-xs text-cream/45">{user?.rating ?? '--'} rapid</p>
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Link to={`/profile/${user?.username}`} className="btn-secondary px-3 py-2 text-center text-sm">
+                Profile
+              </Link>
+              <button onClick={handleLogout} className="btn-ghost px-3 py-2 text-sm">
+                Sign Out
+              </button>
+            </div>
           </div>
         </div>
-      </motion.aside>
+      </aside>
 
-      {/* ── Main content ── */}
-      <main className="flex-1 overflow-auto">
-        {children}
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 border-b border-charcoal-700 bg-charcoal-900/95 backdrop-blur">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setMobileOpen((open) => !open)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-charcoal-700 bg-charcoal-800 xl:hidden"
+              >
+                <MenuIcon className="h-5 w-5" />
+              </button>
+              <div>
+                <p className="text-lg font-semibold">Play, learn, and compete</p>
+                <p className="text-xs text-cream/45">A cleaner chess lobby inspired by modern chess platforms</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-3">
+              <ThemeToggle className="hidden lg:inline-flex" />
+              <Link to="/play" className="btn-primary hidden sm:inline-flex">
+                Play
+              </Link>
+              <div className="inline-flex items-center gap-2 rounded-xl border border-charcoal-700 bg-charcoal-800 px-3 py-2 text-sm text-cream/80">
+                <BellIcon className="h-4 w-4" />
+                <span>{unreadCount}</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {mobileOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="border-b border-charcoal-700 bg-charcoal-950 px-4 py-4 xl:hidden"
+          >
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              <Link to="/play" onClick={() => setMobileOpen(false)} className="btn-primary text-center text-sm">
+                New Game
+              </Link>
+              <Link to={`/profile/${user?.username}`} onClick={() => setMobileOpen(false)} className="btn-secondary text-center text-sm">
+                Profile
+              </Link>
+            </div>
+            <nav className="grid gap-2 sm:grid-cols-2">
+              {NAV.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  onClick={() => setMobileOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold ${
+                      isActive ? 'bg-charcoal-700 text-cream' : 'bg-charcoal-800 text-cream/70'
+                    }`
+                  }
+                >
+                  <Icon className="h-5 w-5" />
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
+          </motion.div>
+        )}
+
+        <main className="min-w-0 flex-1 overflow-auto">{children}</main>
+      </div>
     </div>
   );
 }
 
-// ── SVG Icons ──
 function HomeIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 11.5 12 4l9 7.5M5.5 10.5V20h13V10.5" /></svg>;
 }
 function PlayIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="m10 8 6 4-6 4V8Z" /><circle cx="12" cy="12" r="9" strokeWidth="1.8" /></svg>;
 }
 function PuzzleIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M11 4a2 2 0 1 1 4 0v1a1 1 0 0 0 1 1h2a2 2 0 0 1 2 2v2h-1a2 2 0 1 0 0 4h1v2a2 2 0 0 1-2 2h-3a1 1 0 0 1-1-1v-1a2 2 0 1 0-4 0v1a1 1 0 0 1-1 1H8a2 2 0 0 1-2-2v-3a1 1 0 0 0-1-1H4a2 2 0 1 1 0-4h1a1 1 0 0 0 1-1V8a2 2 0 0 1 2-2h3a1 1 0 0 0 1-1V4Z" /></svg>;
 }
 function LearnIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6.5C5.8 5.5 8 5 10 5c1.4 0 2.7.3 4 1v13c-1.3-.7-2.6-1-4-1-2 0-4.2.5-6 1.5V6.5Zm16 0c-1.8-1-4-1.5-6-1.5v13c2 .1 4.2.6 6 1.5V6.5Z" /></svg>;
 }
 function AnalysisIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M5 19V9m7 10V5m7 14v-7" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 19h18" /></svg>;
 }
 function TrophyIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 4h8v3a4 4 0 0 1-8 0V4Zm1 10h6v2a3 3 0 0 1-6 0v-2Zm-3-8H4a3 3 0 0 0 3 3M18 6h2a3 3 0 0 1-3 3" /></svg>;
 }
 function LeaderboardIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" strokeWidth="1.8" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 15v-4m4 4V9m4 6v-2" /></svg>;
 }
 function FriendsIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" strokeWidth="1.8" /><circle cx="17" cy="10" r="2.5" strokeWidth="1.8" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 19a5 5 0 0 1 10 0m1.5-.5a4 4 0 0 1 4.5 0" /></svg>;
 }
 function MessageIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>;
-}
-function SettingsIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 17.5 3 20V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9.5a2 2 0 0 1-2 2H7Z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 10h8M8 14h5" /></svg>;
 }
 function BellIcon({ className }) {
-  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>;
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 17H5.5l1.4-1.4a2 2 0 0 0 .6-1.4v-2.2a4.5 4.5 0 1 1 9 0v2.2c0 .5.2 1 .6 1.4L18.5 17H15Zm0 0a3 3 0 0 1-6 0" /></svg>;
+}
+function MenuIcon({ className }) {
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 7h16M4 12h16M4 17h16" /></svg>;
 }

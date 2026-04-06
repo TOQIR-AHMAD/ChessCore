@@ -66,6 +66,9 @@ model Game {
   whitePlayerId     String
   blackPlayerId     String
   pgn               String?
+  analysisCache     String?
+  analysisEngine    String?
+  analysisUpdatedAt DateTime?
   result            String?
   resultReason      String?
   timeControl       String

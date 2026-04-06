@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../services/api.js';
 import { useAuthStore } from '../store/authStore.js';
+import { applyTheme, getPreferredTheme, subscribeToThemeChange } from '../utils/theme.js';
 
 const BOARD_THEMES = [
   { id: 'classic', name: 'Classic', light: '#f0d9b5', dark: '#b58863' },
@@ -33,8 +34,11 @@ export default function Settings() {
   });
   const [password, setPassword] = useState({ current: '', new: '', confirm: '' });
   const [boardTheme, setBoardTheme] = useState(localStorage.getItem('chess-theme') || 'classic');
+  const [appTheme, setAppTheme] = useState(document.documentElement.dataset.theme || getPreferredTheme());
   const [soundEnabled, setSoundEnabled] = useState(localStorage.getItem('chess-sounds') !== 'false');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => subscribeToThemeChange((nextTheme) => setAppTheme(nextTheme)), []);
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -67,6 +71,12 @@ export default function Settings() {
     setBoardTheme(themeId);
     localStorage.setItem('chess-theme', themeId);
     toast.success('Board theme saved');
+  };
+
+  const saveAppTheme = (themeId) => {
+    const resolved = applyTheme(themeId);
+    setAppTheme(resolved);
+    toast.success(`${resolved === 'dark' ? 'Dark' : 'Light'} theme enabled`);
   };
 
   const toggleSound = () => {
@@ -133,6 +143,29 @@ export default function Settings() {
               {saving ? 'Saving...' : 'Save Profile'}
             </button>
           </form>
+        </div>
+
+        {/* Board theme */}
+        <div className="card p-6">
+          <h2 className="font-semibold text-lg mb-5">App Theme</h2>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { id: 'dark', name: 'Dark', preview: 'from-[#2b2926] to-[#1f1d1a]' },
+              { id: 'light', name: 'Light', preview: 'from-[#f6f3eb] to-[#ece6da]' },
+            ].map(theme => (
+              <button
+                key={theme.id}
+                onClick={() => saveAppTheme(theme.id)}
+                className={`rounded-xl border-2 p-3 text-left transition-all ${
+                  appTheme === theme.id ? 'border-forest' : 'border-charcoal-600 hover:border-charcoal-500'
+                }`}
+              >
+                <div className={`h-20 rounded-lg bg-gradient-to-br ${theme.preview}`} />
+                <p className="mt-3 font-medium">{theme.name}</p>
+                <p className="text-xs text-muted">{theme.id === 'dark' ? 'Chess.com-style dark shell' : 'Soft light board-and-paper feel'}</p>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Board theme */}

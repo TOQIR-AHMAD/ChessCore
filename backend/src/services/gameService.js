@@ -66,7 +66,13 @@ export async function processMove(gameId, userId, san, timeTaken) {
   // Update game fen and pgn
   await prisma.game.update({
     where: { id: gameId },
-    data: { fen, pgn: chess.pgn() },
+    data: {
+      fen,
+      pgn: chess.pgn(),
+      analysisCache: null,
+      analysisEngine: null,
+      analysisUpdatedAt: null,
+    },
   });
 
   let gameOver = null;
@@ -162,15 +168,25 @@ export async function endGame(gameId, result, resultReason) {
       }),
     ]);
   } else {
-    // Update games played for unrated games
+    // Keep full historical stats for unrated games as well.
     await Promise.all([
       prisma.user.update({
         where: { id: game.whitePlayerId },
-        data: { gamesPlayed: { increment: 1 } },
+        data: {
+          gamesPlayed: { increment: 1 },
+          wins: result === 'white' ? { increment: 1 } : undefined,
+          losses: result === 'black' ? { increment: 1 } : undefined,
+          draws: result === 'draw' ? { increment: 1 } : undefined,
+        },
       }),
       prisma.user.update({
         where: { id: game.blackPlayerId },
-        data: { gamesPlayed: { increment: 1 } },
+        data: {
+          gamesPlayed: { increment: 1 },
+          wins: result === 'black' ? { increment: 1 } : undefined,
+          losses: result === 'white' ? { increment: 1 } : undefined,
+          draws: result === 'draw' ? { increment: 1 } : undefined,
+        },
       }),
     ]);
   }

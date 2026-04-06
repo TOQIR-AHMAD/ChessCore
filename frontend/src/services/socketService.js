@@ -3,32 +3,23 @@ import { useNotificationStore } from '../store/notificationStore.js';
 import toast from 'react-hot-toast';
 
 let socket = null;
-const eventHandlers = new Map();
 
-export function initSocket(token) {
-  if (socket?.connected) return socket;
+function attachGlobalHandlers(target) {
+  if (!target || target.__globalHandlersAttached) return;
 
-  socket = io('/', {
-    auth: { token },
-    transports: ['websocket', 'polling'],
-    reconnectionAttempts: 5,
-    reconnectionDelay: 1000,
+  target.on('connect', () => {
+    console.log('Socket connected:', target.id);
   });
 
-  socket.on('connect', () => {
-    console.log('Socket connected:', socket.id);
-  });
-
-  socket.on('disconnect', (reason) => {
+  target.on('disconnect', (reason) => {
     console.log('Socket disconnected:', reason);
   });
 
-  socket.on('connect_error', (err) => {
+  target.on('connect_error', (err) => {
     console.error('Socket connection error:', err.message);
   });
 
-  // Global notification handlers
-  socket.on('friend_request', ({ fromUserId }) => {
+  target.on('friend_request', ({ fromUserId }) => {
     useNotificationStore.getState().addNotification({
       id: Date.now().toString(),
       type: 'FRIEND_REQUEST',
@@ -37,14 +28,14 @@ export function initSocket(token) {
       read: false,
       createdAt: new Date().toISOString(),
     });
-    toast('New friend request!', { icon: '👥' });
+    toast('New friend request!');
   });
 
-  socket.on('friend_accepted', ({ byUserId }) => {
+  target.on('friend_accepted', () => {
     toast.success('Friend request accepted!');
   });
 
-  socket.on('new_message', (message) => {
+  target.on('new_message', (message) => {
     useNotificationStore.getState().addNotification({
       id: Date.now().toString(),
       type: 'MESSAGE',
@@ -55,7 +46,39 @@ export function initSocket(token) {
     });
   });
 
+  target.__globalHandlersAttached = true;
+}
+
+export function initSocket(token) {
+  if (!token) return null;
+
+  if (!socket) {
+    socket = io('/', {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+      reconnectionAttempts: 5,
+      reconnectionDelay: 1000,
+      autoConnect: false,
+    });
+    attachGlobalHandlers(socket);
+  }
+
+  socket.auth = { token };
+
+  if (!socket.connected) {
+    socket.connect();
+  }
+
   return socket;
+}
+
+export function ensureSocketConnected(token) {
+  const target = initSocket(token);
+  if (!target) return null;
+  if (!target.connected && !target.active) {
+    target.connect();
+  }
+  return target;
 }
 
 export function getSocket() {

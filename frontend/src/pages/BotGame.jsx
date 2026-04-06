@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { motion, AnimatePresence } from 'framer-motion';
+import toast from 'react-hot-toast';
 import ChessBoard from '../components/chess/ChessBoard.jsx';
 import MoveList from '../components/chess/MoveList.jsx';
 import Clock from '../components/chess/Clock.jsx';
@@ -41,6 +42,7 @@ export default function BotGame() {
   const [thinking, setThinking] = useState(false);
   const [boardFlipped, setBoardFlipped] = useState(playerColor === 'black');
   const [showResignModal, setShowResignModal] = useState(false);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [drawOffer, setDrawOffer] = useState(false);
 
   const { base, increment } = parseTimeControl(timeControl);
@@ -50,9 +52,11 @@ export default function BotGame() {
   const clockInterval = useRef(null);
   const moveStartTime = useRef(Date.now());
 
-  // Clock tick
   useEffect(() => {
-    if (gameOver) { clearInterval(clockInterval.current); return; }
+    if (gameOver) {
+      clearInterval(clockInterval.current);
+      return;
+    }
 
     clockInterval.current = setInterval(() => {
       const now = Date.now();
@@ -72,34 +76,43 @@ export default function BotGame() {
     }, 100);
 
     return () => clearInterval(clockInterval.current);
-  }, [fen, gameOver]);
+  }, [fen, gameOver, chess]);
 
   const handleTimeout = (color) => {
     clearInterval(clockInterval.current);
     const winner = color === 'white' ? 'black' : 'white';
     setGameOver({ result: winner, reason: 'timeout' });
     play('gameEnd');
+    if (winner === playerColor) toast.success('You won by timeout');
+    else toast.error('You lost by timeout');
   };
 
   const endGame = useCallback((result, reason) => {
     clearInterval(clockInterval.current);
     setGameOver({ result, reason });
     play('gameEnd');
-  }, [play]);
+    if (result === 'draw') toast('Game drawn');
+    else if (result === playerColor) toast.success(`You won by ${reason}`);
+    else toast.error(`You lost by ${reason}`);
+  }, [play, playerColor]);
 
   const makeBotMove = useCallback(() => {
     if (chess.isGameOver()) return;
     setThinking(true);
 
-    // Use setTimeout so UI updates before heavy computation
     setTimeout(() => {
       const bestMove = getBestMove(chess.fen(), level);
-      if (!bestMove) { setThinking(false); return; }
+      if (!bestMove) {
+        setThinking(false);
+        return;
+      }
 
       const result = chess.move(bestMove);
-      if (!result) { setThinking(false); return; }
+      if (!result) {
+        setThinking(false);
+        return;
+      }
 
-      // Add increment
       if (chess.turn() === 'w') {
         clockRef.current.black += increment;
         setBlackClock(clockRef.current.black);
@@ -131,7 +144,6 @@ export default function BotGame() {
     }, level >= 4 ? 600 : 300);
   }, [chess, level, increment, play, endGame]);
 
-  // Bot moves when it's the bot's turn
   useEffect(() => {
     if (gameOver || thinking) return;
     const botColor = playerColor === 'white' ? 'b' : 'w';
@@ -139,7 +151,7 @@ export default function BotGame() {
       const delay = setTimeout(makeBotMove, 300);
       return () => clearTimeout(delay);
     }
-  }, [fen, gameOver]);
+  }, [fen, gameOver, thinking, chess, playerColor, makeBotMove]);
 
   const handlePlayerMove = useCallback((san) => {
     if (gameOver || thinking) return;
@@ -149,7 +161,6 @@ export default function BotGame() {
     const result = chess.move(san);
     if (!result) return;
 
-    // Add increment for player
     if (playerColor === 'white') {
       clockRef.current.white += increment;
       setWhiteClock(clockRef.current.white);
@@ -186,20 +197,40 @@ export default function BotGame() {
 
   const handleNewGame = () => navigate('/play');
 
-  // Keyboard shortcuts
   useEffect(() => {
     const handler = (e) => {
-      if (e.key === 'f') setBoardFlipped(f => !f);
+      if (e.key === 'f') setBoardFlipped((value) => !value);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  const isPlayerTurn = !gameOver && !thinking && chess.turn() === (playerColor === 'white' ? 'w' : 'b');
+  useEffect(() => {
+    if (gameOver) return;
 
+    const handleBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    const handlePopState = () => {
+      window.history.pushState(null, '', window.location.href);
+      setShowLeaveModal(true);
+    };
+
+    window.history.pushState(null, '', window.location.href);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('popstate', handlePopState);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [gameOver]);
+
+  const isPlayerTurn = !gameOver && !thinking && chess.turn() === (playerColor === 'white' ? 'w' : 'b');
   const lastMove = moves.length > 0 ? moves[moves.length - 1] : null;
   const orientation = boardFlipped ? (playerColor === 'white' ? 'black' : 'white') : playerColor;
-
   const topColor = orientation === 'white' ? 'black' : 'white';
   const bottomColor = orientation === 'white' ? 'white' : 'black';
   const topClock = topColor === 'white' ? whiteClock : blackClock;
@@ -207,29 +238,42 @@ export default function BotGame() {
   const isTopTurn = !gameOver && chess.turn() === (topColor === 'white' ? 'w' : 'b');
   const isBottomTurn = !gameOver && chess.turn() === (bottomColor === 'white' ? 'w' : 'b');
 
+  const requestLeave = () => {
+    if (!gameOver) {
+      setShowLeaveModal(true);
+      return;
+    }
+    navigate('/play');
+  };
+
+  const handleLeaveAndResign = () => {
+    if (!gameOver) {
+      endGame(playerColor === 'white' ? 'black' : 'white', 'resignation');
+    }
+    setShowLeaveModal(false);
+    navigate('/play');
+  };
+
   return (
     <div className="min-h-screen bg-charcoal flex flex-col">
-      {/* Top bar */}
-      <div className="bg-charcoal-900 border-b border-charcoal-700 px-4 py-2 flex items-center justify-between">
-        <Link to="/play" className="flex items-center gap-2 text-sm text-muted hover:text-cream transition-colors">
-          ← Back
-        </Link>
+      <div className="bg-charcoal-900 border-b border-charcoal-700 px-3 py-3 sm:px-4 lg:px-6 flex items-center justify-between">
+        <button type="button" onClick={requestLeave} className="flex items-center gap-2 text-sm text-muted hover:text-cream transition-colors">
+          Back
+        </button>
         <div className="flex items-center gap-3 text-xs">
-          <span className="badge bg-charcoal-700">🤖 vs Computer</span>
+          <span className="badge bg-charcoal-700">Bot Game</span>
           <span className="badge bg-gold/20 text-gold">{LEVEL_NAMES[level]}</span>
           <span className="text-muted">{timeControl}</span>
         </div>
-        <button onClick={() => setBoardFlipped(f => !f)} className="btn-ghost text-xs px-2 py-1">Flip (f)</button>
+        <button onClick={() => setBoardFlipped((value) => !value)} className="btn-ghost text-xs px-2 py-1">Flip (f)</button>
       </div>
 
-      <div className="flex-1 flex flex-col xl:flex-row gap-4 p-4 max-w-[1400px] mx-auto w-full">
-        {/* Board area */}
+      <div className="flex-1 flex w-full flex-col gap-4 px-3 py-4 xl:flex-row sm:px-4 lg:px-6">
         <div className="flex-1 flex flex-col items-center">
-          {/* Top player (Bot) */}
-          <div className="w-full max-w-[560px] flex items-center justify-between mb-2 px-1">
+          <div className="mb-2 flex w-full max-w-[760px] items-center justify-between px-1">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-charcoal-700 border border-charcoal-500 flex items-center justify-center text-lg">
-                🤖
+                B
               </div>
               <div>
                 <p className="text-sm font-medium">Stockfish {LEVEL_NAMES[level]}</p>
@@ -242,20 +286,18 @@ export default function BotGame() {
             <Clock timeMs={topClock} isActive={isTopTurn} color={topColor} />
           </div>
 
-          {/* Board */}
-          <div className="w-full max-w-[560px]">
+          <div className="w-full max-w-[760px]">
             <ChessBoard
               fen={fen}
               orientation={orientation}
               interactive={isPlayerTurn}
               onMove={handlePlayerMove}
               lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
-              theme={localStorage.getItem('chess-theme') || 'classic'}
+              theme="tournament"
             />
           </div>
 
-          {/* Bottom player (You) */}
-          <div className="w-full max-w-[560px] flex items-center justify-between mt-2 px-1">
+          <div className="mt-2 flex w-full max-w-[760px] items-center justify-between px-1">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-gold/20 border border-gold/40 flex items-center justify-center text-sm font-bold text-gold">
                 {user?.username?.[0]?.toUpperCase()}
@@ -270,9 +312,7 @@ export default function BotGame() {
           </div>
         </div>
 
-        {/* Side panel */}
-        <div className="xl:w-72 flex flex-col gap-4">
-          {/* Game over */}
+        <div className="xl:w-[360px] flex flex-col gap-4">
           <AnimatePresence>
             {gameOver && (
               <motion.div
@@ -281,85 +321,92 @@ export default function BotGame() {
                 className="card p-6 text-center border-gold/40"
               >
                 <div className="text-4xl mb-2">
-                  {gameOver.result === playerColor ? '🏆' : gameOver.result === 'draw' ? '🤝' : '💀'}
+                  {gameOver.result === playerColor ? 'Win' : gameOver.result === 'draw' ? 'Draw' : 'Loss'}
                 </div>
                 <h3 className="font-display text-xl font-bold">
-                  {gameOver.result === 'draw' ? 'Draw!'
-                    : gameOver.result === playerColor ? 'You Win!'
-                    : 'Computer Wins!'}
+                  {gameOver.result === 'draw' ? 'Draw!' : gameOver.result === playerColor ? 'You Win!' : 'Computer Wins!'}
                 </h3>
                 <p className="text-muted text-sm capitalize mt-1">{gameOver.reason}</p>
                 <div className="flex gap-2 mt-4">
                   <button onClick={handleNewGame} className="btn-primary flex-1 text-sm py-2">New Game</button>
-                  <button onClick={() => {
-                    chess.reset();
-                    setFen(chess.fen());
-                    setMoves([]);
-                    setCurrentMoveIndex(-1);
-                    setGameOver(null);
-                    clockRef.current = { white: base, black: base, lastTick: Date.now() };
-                    setWhiteClock(base);
-                    setBlackClock(base);
-                  }} className="btn-secondary flex-1 text-sm py-2">Rematch</button>
+                  <button
+                    onClick={() => {
+                      chess.reset();
+                      setFen(chess.fen());
+                      setMoves([]);
+                      setCurrentMoveIndex(-1);
+                      setGameOver(null);
+                      clockRef.current = { white: base, black: base, lastTick: Date.now() };
+                      setWhiteClock(base);
+                      setBlackClock(base);
+                    }}
+                    className="btn-secondary flex-1 text-sm py-2"
+                  >
+                    Rematch
+                  </button>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Move list */}
           <div className="card flex-1 flex flex-col min-h-48">
             <div className="px-4 py-3 border-b border-charcoal-700">
               <h3 className="font-semibold text-sm">Moves</h3>
             </div>
             <div className="flex-1 overflow-hidden p-3">
-              <MoveList
-                moves={moves}
-                currentIndex={currentMoveIndex}
-                onMoveClick={() => {}}
-                className="h-full"
-              />
+              <MoveList moves={moves} currentIndex={currentMoveIndex} onMoveClick={() => {}} className="h-full" />
             </div>
           </div>
 
-          {/* Controls */}
           {!gameOver && (
             <div className="flex gap-2">
-              <button
-                onClick={() => setDrawOffer(true)}
-                className="btn-secondary flex-1 text-sm py-2"
-              >
-                ½ Offer Draw
-              </button>
-              <button
-                onClick={() => setShowResignModal(true)}
-                className="btn-secondary flex-1 text-sm py-2 text-red-400 hover:bg-red-500/10"
-              >
-                Resign
-              </button>
+              <button onClick={() => setDrawOffer(true)} className="btn-secondary flex-1 text-sm py-2">Offer Draw</button>
+              <button onClick={() => setShowResignModal(true)} className="btn-secondary flex-1 text-sm py-2 text-red-400 hover:bg-red-500/10">Resign</button>
             </div>
           )}
 
           {drawOffer && !gameOver && (
             <div className="card p-4 bg-yellow-500/5 border-yellow-500/30">
-              <p className="text-sm mb-3">🤝 Bot accepts the draw!</p>
+              <p className="text-sm mb-3">Bot accepts the draw!</p>
               <button onClick={() => endGame('draw', 'agreement')} className="btn-primary w-full text-sm">Accept Draw</button>
             </div>
           )}
 
-          {/* Tips */}
           {!gameOver && (
             <div className="card p-4 text-xs text-muted space-y-1">
               <p className="font-medium text-cream/60">Tips</p>
-              <p>• Press <kbd className="bg-charcoal-700 px-1 rounded">f</kbd> to flip the board</p>
-              <p>• Drag pieces or click to move</p>
-              <p>• Level: <span className="text-gold">{LEVEL_NAMES[level]}</span></p>
+              <p>Press <kbd className="bg-charcoal-700 px-1 rounded">f</kbd> to flip the board</p>
+              <p>Drag pieces or click to move</p>
+              <p>Level: <span className="text-gold">{LEVEL_NAMES[level]}</span></p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Resign modal */}
       <AnimatePresence>
+        {showLeaveModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+            onClick={() => setShowLeaveModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.9 }}
+              animate={{ scale: 1 }}
+              className="card p-6 max-w-sm w-full"
+              onClick={e => e.stopPropagation()}
+            >
+              <h3 className="font-display text-xl font-bold mb-2">Leave this game?</h3>
+              <p className="text-muted text-sm mb-4">Do you want to continue playing or resign and leave this game?</p>
+              <div className="flex gap-3">
+                <button onClick={() => setShowLeaveModal(false)} className="btn-primary flex-1">Continue</button>
+                <button onClick={handleLeaveAndResign} className="btn-secondary flex-1 text-red-400">Resign and Leave</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
         {showResignModal && (
           <motion.div
             initial={{ opacity: 0 }}

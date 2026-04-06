@@ -2,24 +2,24 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
-import { getSocket } from '../services/socketService.js';
+import { ensureSocketConnected, getSocket } from '../services/socketService.js';
 import { useAuthStore } from '../store/authStore.js';
 import api from '../services/api.js';
 
 const TIME_CONTROLS = [
-  { category: 'Bullet',    controls: [{ label: '1+0', icon: '⚡' }, { label: '2+1', icon: '⚡' }] },
-  { category: 'Blitz',     controls: [{ label: '3+0', icon: '🔥' }, { label: '3+2', icon: '🔥' }, { label: '5+0', icon: '🔥' }, { label: '5+3', icon: '🔥' }] },
-  { category: 'Rapid',     controls: [{ label: '10+0', icon: '⏱️' }, { label: '10+5', icon: '⏱️' }, { label: '15+10', icon: '⏱️' }] },
-  { category: 'Classical', controls: [{ label: '30+0', icon: '📚' }, { label: '30+20', icon: '📚' }] },
+  { category: 'Bullet', controls: [{ label: '1+0' }, { label: '2+1' }] },
+  { category: 'Blitz', controls: [{ label: '3+0' }, { label: '3+2' }, { label: '5+0' }, { label: '5+3' }] },
+  { category: 'Rapid', controls: [{ label: '10+0' }, { label: '10+5' }, { label: '15+10' }] },
+  { category: 'Daily', controls: [{ label: '30+0' }, { label: '30+20' }] },
 ];
 
 const COMPUTER_LEVELS = [
-  { level: 1, name: 'Beginner',     desc: '~400',  color: 'text-green-400'  },
-  { level: 2, name: 'Easy',         desc: '~700',  color: 'text-green-400'  },
-  { level: 3, name: 'Intermediate', desc: '~1000', color: 'text-yellow-400' },
-  { level: 4, name: 'Advanced',     desc: '~1400', color: 'text-orange-400' },
-  { level: 5, name: 'Expert',       desc: '~1800', color: 'text-red-400'    },
-  { level: 6, name: 'Master',       desc: '~2200', color: 'text-purple-400' },
+  { level: 1, name: 'Beginner', desc: '400' },
+  { level: 2, name: 'Easy', desc: '700' },
+  { level: 3, name: 'Intermediate', desc: '1000' },
+  { level: 4, name: 'Advanced', desc: '1400' },
+  { level: 5, name: 'Expert', desc: '1800' },
+  { level: 6, name: 'Master', desc: '2200' },
 ];
 
 export default function Play() {
@@ -33,65 +33,84 @@ export default function Play() {
   const [computerLevel, setComputerLevel] = useState(3);
   const [playerColor, setPlayerColor] = useState('white');
   const [pendingChallenge, setPendingChallenge] = useState(null);
-  const { user } = useAuthStore();
+  const [outgoingChallenge, setOutgoingChallenge] = useState(null);
+  const { user, accessToken } = useAuthStore();
   const navigate = useNavigate();
 
-  // Socket listeners
   useEffect(() => {
     const socket = getSocket();
     if (!socket) return;
 
     const onMatchFound = (data) => {
       setSeeking(false);
-      toast.success('Match found! Starting game...');
+      setOutgoingChallenge(null);
+      setPendingChallenge(null);
+      toast.success('Match found. Starting game...');
       navigate(`/game/${data.gameId}`);
     };
 
-    const onSeekCancelled  = () => setSeeking(false);
-
     const onChallenge = (data) => {
       setPendingChallenge(data);
-      toast(`${data.from?.username} challenged you! ${data.timeControl}`, { duration: 15000, icon: '⚔️' });
+      toast(`${data.from?.username} challenged you`, { duration: 15000, icon: '!' });
     };
 
-    const onChallengeDeclined = () => {
+    const onChallengeSent = (data) => {
+      setOutgoingChallenge(data);
+      toast.success(`Challenge sent to ${data.toUserId ? 'your friend' : 'player'}`);
+    };
+
+    const onChallengeError = (data) => {
+      setOutgoingChallenge(null);
+      toast.error(data?.error || 'Could not send challenge');
+    };
+
+    socket.on('match_found', onMatchFound);
+    socket.on('seek_cancelled', () => setSeeking(false));
+    socket.on('game_challenge', onChallenge);
+    socket.on('challenge_sent', onChallengeSent);
+    socket.on('challenge_error', onChallengeError);
+    socket.on('challenge_declined', () => {
       toast.error('Challenge declined');
+      setOutgoingChallenge(null);
       setPendingChallenge(null);
-    };
-
-    socket.on('match_found',        onMatchFound);
-    socket.on('seek_cancelled',     onSeekCancelled);
-    socket.on('game_challenge',     onChallenge);
-    socket.on('challenge_declined', onChallengeDeclined);
+    });
 
     return () => {
-      socket.off('match_found',        onMatchFound);
-      socket.off('seek_cancelled',     onSeekCancelled);
-      socket.off('game_challenge',     onChallenge);
-      socket.off('challenge_declined', onChallengeDeclined);
+      socket.off('match_found', onMatchFound);
+      socket.off('seek_cancelled');
+      socket.off('game_challenge', onChallenge);
+      socket.off('challenge_sent', onChallengeSent);
+      socket.off('challenge_error', onChallengeError);
+      socket.off('challenge_declined');
     };
   }, [navigate]);
 
-  // User search debounce
   useEffect(() => {
-    if (searchUser.length < 2) { setSearchResults([]); return; }
-    const t = setTimeout(() => {
-      api.get(`/users/search?q=${searchUser}`).then(r => setSearchResults(r.data)).catch(() => {});
+    if (searchUser.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      api.get(`/users/search?q=${searchUser}`).then((r) => setSearchResults(r.data)).catch(() => {});
     }, 300);
-    return () => clearTimeout(t);
+
+    return () => clearTimeout(timer);
   }, [searchUser]);
 
-  // ── Computer game (fully local, no server needed) ──
   const handlePlayComputer = () => {
     navigate('/game/bot', {
       state: { level: computerLevel, timeControl: selectedTC, playerColor },
     });
   };
 
-  // ── Online seek ──
   const handleSeek = () => {
-    const socket = getSocket();
-    if (!socket?.connected) { toast.error('Not connected to server — is the backend running?'); return; }
+    const socket = ensureSocketConnected(accessToken) || getSocket();
+    if (!socket?.connected) {
+      toast.error('Real-time connection is still starting. Try again in a moment.');
+      return;
+    }
+
     setSeeking(true);
     socket.emit('seek_game', { timeControl: selectedTC, rated });
   };
@@ -101,12 +120,20 @@ export default function Play() {
     setSeeking(false);
   };
 
-  // ── Challenge friend ──
   const handleChallenge = (targetUser) => {
-    const socket = getSocket();
-    if (!socket?.connected) { toast.error('Not connected'); return; }
+    const socket = ensureSocketConnected(accessToken) || getSocket();
+    if (!socket?.connected) {
+      toast.error('Real-time connection is still starting. Try again in a moment.');
+      return;
+    }
+
     socket.emit('challenge_user', { userId: targetUser.id, timeControl: selectedTC, rated });
-    toast.success(`Challenge sent to ${targetUser.username}!`);
+    setOutgoingChallenge({
+      toUserId: targetUser.id,
+      toUsername: targetUser.username,
+      timeControl: selectedTC,
+      rated,
+    });
     setSearchUser('');
     setSearchResults([]);
   };
@@ -114,12 +141,14 @@ export default function Play() {
   const acceptChallenge = () => {
     const socket = getSocket();
     if (!socket || !pendingChallenge) return;
+
     socket.emit('accept_challenge', {
       challengerId: pendingChallenge.from?.id || pendingChallenge.fromUserId,
-      timeControl:  pendingChallenge.timeControl,
-      rated:        pendingChallenge.rated,
+      timeControl: pendingChallenge.timeControl,
+      rated: pendingChallenge.rated,
     });
     setPendingChallenge(null);
+    setOutgoingChallenge(null);
   };
 
   const declineChallenge = () => {
@@ -132,243 +161,280 @@ export default function Play() {
     setPendingChallenge(null);
   };
 
-  // ── Time-control selector (shared) ──
-  const TimeControlPicker = () => (
-    <div className="card p-5">
-      <h2 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted">Time Control</h2>
-      <div className="space-y-3">
-        {TIME_CONTROLS.map(({ category, controls }) => (
-          <div key={category}>
-            <p className="text-xs text-muted mb-1">{category}</p>
-            <div className="grid grid-cols-4 gap-1.5">
-              {controls.map(tc => (
-                <button
-                  key={tc.label}
-                  onClick={() => setSelectedTC(tc.label)}
-                  className={`py-2 rounded-lg text-xs font-bold transition-all border ${
-                    selectedTC === tc.label
-                      ? 'bg-gold/20 border-gold text-gold'
-                      : 'border-charcoal-600 hover:border-charcoal-400'
-                  }`}
-                >
-                  {tc.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8">
-      <div className="mb-6">
-        <h1 className="font-display text-3xl font-bold">Play Chess</h1>
-        <p className="text-muted mt-1">Choose how you want to play</p>
-      </div>
-
-      {/* Pending challenge banner */}
-      <AnimatePresence>
-        {pendingChallenge && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="card p-4 mb-6 border-gold/50 bg-gold/5 flex items-center gap-4 flex-wrap"
-          >
-            <span className="text-2xl">⚔️</span>
-            <div className="flex-1">
-              <p className="font-semibold">{pendingChallenge.from?.username} challenged you!</p>
-              <p className="text-sm text-muted">{pendingChallenge.timeControl} • {pendingChallenge.rated ? 'Rated' : 'Casual'}</p>
+    <div className="w-full px-3 py-4 sm:px-4 lg:px-6">
+      <div className="grid w-full gap-6 2xl:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="space-y-6">
+          <div className="chesscom-panel overflow-hidden">
+            <div className="border-b border-charcoal-700 px-5 py-5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-cream/45">Play</p>
+              <div className="mt-2 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+                <div>
+                  <h1 className="text-3xl font-bold">Choose your next game</h1>
+                  <p className="mt-1 text-sm text-cream/55">Fast pairings, cleaner controls, and a layout closer to the classic online chess experience.</p>
+                </div>
+                <div className="chesscom-subtle px-4 py-3 text-sm">
+                  <p className="font-semibold">{user?.username}</p>
+                  <p className="text-cream/50">{user?.rating ?? '--'} rating</p>
+                </div>
+              </div>
             </div>
-            <div className="flex gap-2">
-              <button onClick={acceptChallenge}  className="btn-primary px-5 py-2">Accept</button>
-              <button onClick={declineChallenge} className="btn-secondary px-5 py-2">Decline</button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
-      {/* Tab selector */}
-      <div className="flex gap-1 mb-6 bg-charcoal-800 p-1 rounded-xl w-fit">
-        {[
-          { id: 'computer', label: '🤖 vs Computer' },
-          { id: 'online',   label: '🌍 Play Online'  },
-          { id: 'friend',   label: '👥 vs Friend'    },
-        ].map(t => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`px-5 py-2 rounded-lg text-sm font-medium transition-all ${
-              tab === t.id ? 'bg-gold text-charcoal' : 'hover:bg-charcoal-700 text-muted'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* ── VS COMPUTER ── */}
-      {tab === 'computer' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <TimeControlPicker />
-
-          <div className="space-y-4">
-            <div className="card p-5">
-              <h2 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted">Difficulty</h2>
-              <div className="space-y-2">
-                {COMPUTER_LEVELS.map(l => (
+            <div className="border-b border-charcoal-700 p-2">
+              <div className="grid gap-2 sm:grid-cols-3">
+                {[
+                  { id: 'computer', label: 'Play Computer', sub: 'Train and warm up' },
+                  { id: 'online', label: 'Play Online', sub: 'Find a live opponent' },
+                  { id: 'friend', label: 'Play Friend', sub: 'Send a direct challenge' },
+                ].map((item) => (
                   <button
-                    key={l.level}
-                    onClick={() => setComputerLevel(l.level)}
-                    className={`w-full flex items-center justify-between p-3 rounded-lg border transition-all ${
-                      computerLevel === l.level
-                        ? 'border-gold bg-gold/10'
-                        : 'border-charcoal-600 hover:border-charcoal-500'
-                    }`}
+                    key={item.id}
+                    onClick={() => setTab(item.id)}
+                    className={`text-left ${tab === item.id ? 'chesscom-tab chesscom-tab-active' : 'chesscom-tab hover:bg-charcoal-800 hover:text-cream'}`}
                   >
-                    <span className={`font-semibold text-sm ${l.color}`}>{l.name}</span>
-                    <span className="text-xs text-muted">~{l.desc}</span>
-                    {computerLevel === l.level && <span className="text-gold">✓</span>}
+                    <div className="font-semibold">{item.label}</div>
+                    <div className="mt-1 text-xs text-cream/45">{item.sub}</div>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="card p-5">
-              <h2 className="font-semibold mb-3 text-sm uppercase tracking-wide text-muted">Play as</h2>
-              <div className="grid grid-cols-3 gap-2">
-                {['white', 'random', 'black'].map(c => (
-                  <button
-                    key={c}
-                    onClick={() => setPlayerColor(c)}
-                    className={`py-3 rounded-lg text-sm font-medium border transition-all capitalize ${
-                      playerColor === c ? 'border-gold bg-gold/10 text-gold' : 'border-charcoal-600 hover:border-charcoal-500'
-                    }`}
-                  >
-                    {c === 'white' ? '♔ White' : c === 'black' ? '♚ Black' : '🎲 Random'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button onClick={handlePlayComputer} className="btn-primary w-full py-4 text-base">
-              Play vs Computer
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ── ONLINE ── */}
-      {tab === 'online' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <TimeControlPicker />
-
-          <div className="card p-5 space-y-5">
-            <h2 className="font-semibold text-sm uppercase tracking-wide text-muted">Quick Match</h2>
-
-            <label className="flex items-center justify-between cursor-pointer">
-              <div>
-                <p className="text-sm font-medium">Rated game</p>
-                <p className="text-xs text-muted">Affects your rating</p>
-              </div>
-              <div
-                onClick={() => setRated(!rated)}
-                className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${rated ? 'bg-gold' : 'bg-charcoal-600'}`}
-              >
-                <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${rated ? 'translate-x-6' : 'translate-x-1'}`} />
-              </div>
-            </label>
-
-            {seeking ? (
-              <div className="space-y-3">
-                <div className="flex items-center gap-3 p-3 bg-gold/10 rounded-lg">
-                  <div className="w-2 h-2 bg-gold rounded-full animate-pulse" />
-                  <div>
-                    <p className="text-sm text-gold font-medium">Searching for opponent…</p>
-                    <p className="text-xs text-muted">{selectedTC} • {rated ? 'Rated' : 'Casual'}</p>
+            <div className="grid gap-6 p-4 sm:p-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+              <div className="space-y-5">
+                <div className="chesscom-subtle p-4">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-cream/45">Time control</p>
+                  <div className="space-y-4">
+                    {TIME_CONTROLS.map(({ category, controls }) => (
+                      <div key={category}>
+                        <p className="mb-2 text-sm font-semibold text-cream/70">{category}</p>
+                          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                          {controls.map((tc) => (
+                            <button
+                              key={tc.label}
+                              onClick={() => setSelectedTC(tc.label)}
+                              className={`rounded-xl border px-4 py-3 text-sm font-semibold transition-all ${
+                                selectedTC === tc.label
+                                  ? 'border-forest bg-forest text-white'
+                                  : 'border-charcoal-600 bg-charcoal-800 text-cream/70 hover:border-charcoal-500 hover:text-cream'
+                              }`}
+                            >
+                              {tc.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <button onClick={handleCancelSeek} className="btn-secondary w-full">Cancel</button>
-              </div>
-            ) : (
-              <button onClick={handleSeek} className="btn-primary w-full py-3 text-base">
-                Find Game ({selectedTC})
-              </button>
-            )}
 
-            <div className="p-3 bg-charcoal-700 rounded-lg text-xs text-muted">
-              💡 <strong className="text-cream">Tip:</strong> Open a second browser tab, log in as a different account, and click "Find Game" with the same time control to get matched instantly.
-            </div>
-          </div>
-        </div>
-      )}
+                {tab === 'computer' && (
+                  <div className="grid gap-5 lg:grid-cols-2">
+                    <div className="chesscom-subtle p-4">
+                      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-cream/45">Bots</p>
+                      <div className="space-y-2">
+                        {COMPUTER_LEVELS.map((level) => (
+                          <button
+                            key={level.level}
+                            onClick={() => setComputerLevel(level.level)}
+                            className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-all ${
+                              computerLevel === level.level
+                                ? 'border-forest bg-forest/10'
+                                : 'border-charcoal-600 bg-charcoal-800 hover:border-charcoal-500'
+                            }`}
+                          >
+                            <div>
+                              <p className="font-semibold">{level.name}</p>
+                              <p className="text-xs text-cream/45">Approx. {level.desc}</p>
+                            </div>
+                            <span className="text-sm text-forest-light">{computerLevel === level.level ? 'Selected' : 'Pick'}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-      {/* ── VS FRIEND ── */}
-      {tab === 'friend' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <TimeControlPicker />
-
-          <div className="card p-5 space-y-5">
-            <h2 className="font-semibold text-sm uppercase tracking-wide text-muted">Challenge a Friend</h2>
-
-            <div className="relative">
-              <input
-                type="text"
-                className="input"
-                placeholder="Search username…"
-                value={searchUser}
-                onChange={e => setSearchUser(e.target.value)}
-              />
-              <AnimatePresence>
-                {searchResults.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    className="absolute top-full left-0 right-0 mt-1 card shadow-2xl z-20 overflow-hidden"
-                  >
-                    {searchResults.filter(u => u.id !== user?.id).map(u => (
-                      <button
-                        key={u.id}
-                        onClick={() => handleChallenge(u)}
-                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-charcoal-700 transition-colors text-left"
-                      >
-                        <div className="w-8 h-8 rounded-full bg-gold/20 border border-gold/30 flex items-center justify-center text-sm font-bold text-gold">
-                          {u.username[0].toUpperCase()}
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">{u.username}</p>
-                          <p className="text-xs text-muted">{u.rating}</p>
-                        </div>
-                        <span className="text-xs text-gold">Challenge →</span>
+                    <div className="chesscom-subtle p-4">
+                      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-cream/45">Color</p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {['white', 'random', 'black'].map((color) => (
+                          <button
+                            key={color}
+                            onClick={() => setPlayerColor(color)}
+                            className={`rounded-xl border px-3 py-4 text-sm font-semibold capitalize transition-all ${
+                              playerColor === color
+                                ? 'border-forest bg-forest text-white'
+                                : 'border-charcoal-600 bg-charcoal-800 text-cream/70 hover:border-charcoal-500 hover:text-cream'
+                            }`}
+                          >
+                            {color}
+                          </button>
+                        ))}
+                      </div>
+                      <button onClick={handlePlayComputer} className="btn-primary mt-5 w-full py-4 text-base">
+                        Play Computer
                       </button>
-                    ))}
-                  </motion.div>
+                    </div>
+                  </div>
                 )}
-              </AnimatePresence>
-            </div>
 
-            <div className="p-3 bg-charcoal-700 rounded-lg text-xs text-muted space-y-1">
-              <p className="font-medium text-cream/70">How it works:</p>
-              <p>1. Your friend must be logged in on their device</p>
-              <p>2. Search their username and click Challenge</p>
-              <p>3. They will see a notification and can accept</p>
-            </div>
+                {tab === 'online' && (
+                  <div className="chesscom-subtle p-4">
+                    <div className="flex items-center justify-between gap-4 border-b border-charcoal-700 pb-4">
+                      <div>
+                        <p className="font-semibold">Quick Pairing</p>
+                        <p className="text-sm text-cream/45">Get matched with another player using the same time control.</p>
+                      </div>
+                      <button
+                        onClick={() => setRated((value) => !value)}
+                        className={`rounded-full px-4 py-2 text-sm font-semibold ${rated ? 'bg-forest text-white' : 'bg-charcoal-700 text-cream/70'}`}
+                      >
+                        {rated ? 'Rated' : 'Casual'}
+                      </button>
+                    </div>
 
-            <label className="flex items-center justify-between cursor-pointer">
-              <span className="text-sm font-medium">Rated game</span>
-              <div
-                onClick={() => setRated(!rated)}
-                className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${rated ? 'bg-gold' : 'bg-charcoal-600'}`}
-              >
-                <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${rated ? 'translate-x-6' : 'translate-x-1'}`} />
+                    <div className="mt-4">
+                      {seeking ? (
+                        <div className="space-y-3">
+                          <div className="rounded-xl border border-forest/30 bg-forest/10 px-4 py-4">
+                            <p className="font-semibold text-forest-light">Searching for opponent</p>
+                            <p className="mt-1 text-sm text-cream/55">{selectedTC} • {rated ? 'Rated' : 'Casual'}</p>
+                          </div>
+                          <button onClick={handleCancelSeek} className="btn-secondary w-full py-3">Cancel Search</button>
+                        </div>
+                      ) : (
+                        <button onClick={handleSeek} className="btn-primary w-full py-4 text-base">
+                          Play {selectedTC}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {tab === 'friend' && (
+                  <div className="chesscom-subtle p-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="font-semibold">Challenge a Friend</p>
+                        <p className="text-sm text-cream/45">Search by username and send a direct invite.</p>
+                      </div>
+                      <button
+                        onClick={() => setRated((value) => !value)}
+                        className={`rounded-full px-4 py-2 text-sm font-semibold ${rated ? 'bg-forest text-white' : 'bg-charcoal-700 text-cream/70'}`}
+                      >
+                        {rated ? 'Rated' : 'Casual'}
+                      </button>
+                    </div>
+
+                    <div className="relative mt-4">
+                      <input
+                        type="text"
+                        className="input"
+                        placeholder="Search username"
+                        value={searchUser}
+                        onChange={(e) => setSearchUser(e.target.value)}
+                      />
+                      <AnimatePresence>
+                        {searchResults.length > 0 && (
+                          <motion.div
+                            initial={{ opacity: 0, y: -6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0 }}
+                            className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-charcoal-700 bg-charcoal-800 shadow-2xl"
+                          >
+                            {searchResults.filter((entry) => entry.id !== user?.id).map((entry) => (
+                              <button
+                                key={entry.id}
+                                onClick={() => handleChallenge(entry)}
+                                className="flex w-full items-center gap-3 border-b border-charcoal-700 px-4 py-3 text-left last:border-b-0 hover:bg-charcoal-700"
+                              >
+                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-forest/15 font-bold text-forest-light">
+                                  {entry.username[0].toUpperCase()}
+                                </div>
+                                <div className="flex-1">
+                                  <p className="font-semibold">{entry.username}</p>
+                                  <p className="text-xs text-cream/45">{entry.rating}</p>
+                                </div>
+                                <span className="text-sm text-forest-light">Invite</span>
+                              </button>
+                            ))}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+
+                    {outgoingChallenge && (
+                      <div className="mt-4 rounded-xl border border-forest/30 bg-forest/10 px-4 py-4">
+                        <p className="font-semibold text-forest-light">Challenge sent</p>
+                        <p className="mt-1 text-sm text-cream/55">
+                          Waiting for {outgoingChallenge.toUsername || 'your friend'} to accept {outgoingChallenge.timeControl}.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            </label>
+
+              <aside className="space-y-4">
+                <div className="chesscom-panel overflow-hidden">
+                  <div className="border-b border-charcoal-700 px-4 py-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cream/45">Preview</p>
+                  </div>
+                  <div className="bg-gradient-to-b from-slate to-slate-dark p-5">
+                    <div className="mx-auto aspect-square max-w-[260px] rounded-2xl border border-black/20 bg-[conic-gradient(from_45deg,_#769656_25%,_#eeeed2_0_50%,_#769656_0_75%,_#eeeed2_0)] bg-[length:25%_25%] shadow-[0_18px_36px_rgba(0,0,0,0.25)]" />
+                  </div>
+                  <div className="space-y-3 p-4 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="text-cream/55">Mode</span>
+                      <span className="font-semibold capitalize">{tab === 'friend' ? 'Friend challenge' : tab}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-cream/55">Time</span>
+                      <span className="font-semibold">{selectedTC}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-cream/55">Rated</span>
+                      <span className="font-semibold">{rated ? 'Yes' : 'No'}</span>
+                    </div>
+                    {tab === 'computer' && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-cream/55">Bot</span>
+                        <span className="font-semibold">{COMPUTER_LEVELS.find((entry) => entry.level === computerLevel)?.name}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="chesscom-panel p-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cream/45">Tips</p>
+                  <div className="mt-3 space-y-2 text-sm text-cream/60">
+                    <p>Use `10+0` or `15+10` if you want the closest experience to standard rapid play.</p>
+                    <p>For online matches, open a second account in another browser if you want to test matchmaking quickly.</p>
+                    <p>The current UI is now much closer to Chess.com, but it is still an inspired recreation rather than a literal 1:1 copy.</p>
+                  </div>
+                </div>
+              </aside>
+            </div>
           </div>
-        </div>
-      )}
+        </section>
+
+        <AnimatePresence>
+          {pendingChallenge && (
+            <motion.aside
+              initial={{ opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 16 }}
+              className="chesscom-panel h-fit p-5"
+            >
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cream/45">Incoming challenge</p>
+              <h2 className="mt-3 text-xl font-bold">{pendingChallenge.from?.username}</h2>
+              <p className="mt-1 text-sm text-cream/55">{pendingChallenge.timeControl} • {pendingChallenge.rated ? 'Rated' : 'Casual'}</p>
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <button onClick={acceptChallenge} className="btn-primary py-3 text-sm">Accept</button>
+                <button onClick={declineChallenge} className="btn-secondary py-3 text-sm">Decline</button>
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

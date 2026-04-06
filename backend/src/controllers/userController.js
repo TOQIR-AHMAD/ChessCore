@@ -59,10 +59,18 @@ export const getUserGames = async (req, res, next) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
     const skip = (page - 1) * limit;
+    const result = req.query.result;
+    const mode = req.query.mode;
+
+    const where = {
+      OR: [{ whitePlayerId: user.id }, { blackPlayerId: user.id }],
+      ...(result ? { result } : {}),
+      ...(mode ? { gameType: mode } : {}),
+    };
 
     const [games, total] = await Promise.all([
       prisma.game.findMany({
-        where: { OR: [{ whitePlayerId: user.id }, { blackPlayerId: user.id }] },
+        where,
         include: {
           whitePlayer: { select: { id: true, username: true, rating: true, avatar: true } },
           blackPlayer: { select: { id: true, username: true, rating: true, avatar: true } },
@@ -73,11 +81,20 @@ export const getUserGames = async (req, res, next) => {
         take: limit,
       }),
       prisma.game.count({
-        where: { OR: [{ whitePlayerId: user.id }, { blackPlayerId: user.id }] },
+        where,
       }),
     ]);
 
-    res.json({ games, total, page, pages: Math.ceil(total / limit) });
+    res.json({
+      games: games.map((game) => ({
+        ...game,
+        hasAnalysis: Boolean(game.analysisCache),
+        analysisUpdatedAt: game.analysisUpdatedAt,
+      })),
+      total,
+      page,
+      pages: Math.ceil(total / limit),
+    });
   } catch (err) { next(err); }
 };
 

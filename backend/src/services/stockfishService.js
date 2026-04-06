@@ -1,31 +1,46 @@
 import { Chess } from 'chess.js';
 import { spawn } from 'child_process';
-import { fileURLToPath } from 'url';
-import path from 'path';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_DEPTH = Number(process.env.ANALYSIS_DEPTH || 16);
+const DEFAULT_THREADS = Number(process.env.STOCKFISH_THREADS || 2);
+const DEFAULT_HASH = Number(process.env.STOCKFISH_HASH_MB || 128);
+
+function classifyMove(cpLoss) {
+  if (cpLoss >= 300) return 'blunder';
+  if (cpLoss >= 150) return 'mistake';
+  if (cpLoss >= 60) return 'inaccuracy';
+  if (cpLoss <= 15) return 'best';
+  return 'normal';
+}
+
+function normalizeEvalForSide(evaluation, sideToMove) {
+  const cp = Number.isFinite(evaluation) ? evaluation : 0;
+  return sideToMove === 'w' ? cp : -cp;
+}
 
 class StockfishService {
   constructor() {
     this.engine = null;
     this.isReady = false;
     this.queue = [];
-    this.currentResolve = null;
+    this.currentJob = null;
     this.buffer = '';
+    this.currentInfo = { bestMove: null, evaluation: 0 };
   }
 
   start() {
     try {
       this.engine = spawn('stockfish', [], { stdio: ['pipe', 'pipe', 'pipe'] });
       this.engine.on('error', (err) => {
-        console.warn('Stockfish not available:', err.message, '— analysis will use fallback');
+        console.warn('Stockfish not available:', err.message, '- analysis will use fallback');
         this.engine = null;
         this.isReady = false;
       });
       this._setup();
     } catch (err) {
-      console.warn('Stockfish binary not found, analysis will be limited');
+      console.warn('Stockfish binary not found, analysis will use fallback');
       this.engine = null;
+      this.isReady = false;
     }
   }
 
@@ -36,9 +51,7 @@ class StockfishService {
       this.buffer += data.toString();
       const lines = this.buffer.split('\n');
       this.buffer = lines.pop();
-      for (const line of lines) {
-        this._handleLine(line.trim());
-      }
+      for (const line of lines) this._handleLine(line.trim());
     });
 
     this.engine.stderr.on('data', (data) => {
@@ -47,7 +60,7 @@ class StockfishService {
 
     this.engine.on('close', () => {
       this.isReady = false;
-      console.log('Stockfish process closed');
+      this.engine = null;
     });
 
     this.engine.stdin.write('uci\n');
@@ -55,105 +68,119 @@ class StockfishService {
 
   _handleLine(line) {
     if (line === 'uciok') {
+      this.engine.stdin.write(`setoption name Threads value ${DEFAULT_THREADS}\n`);
+      this.engine.stdin.write(`setoption name Hash value ${DEFAULT_HASH}\n`);
       this.engine.stdin.write('isready\n');
-    } else if (line === 'readyok') {
+      return;
+    }
+
+    if (line === 'readyok') {
       this.isReady = true;
       this._processQueue();
-    } else if (line.startsWith('bestmove') && this.currentResolve) {
-      const parts = line.split(' ');
-      const bestMove = parts[1];
-      this.currentResolve({ bestMove, evaluation: this._lastEval });
-      this.currentResolve = null;
-      this._lastEval = null;
+      return;
+    }
+
+    if (line.startsWith('info ')) {
+      const pvMatch = line.match(/\spv\s+([a-h][1-8][a-h][1-8][qrbn]?)/);
+      if (pvMatch) this.currentInfo.bestMove = pvMatch[1];
+
+      const cpMatch = line.match(/score cp (-?\d+)/);
+      if (cpMatch) this.currentInfo.evaluation = parseInt(cpMatch[1], 10);
+
+      const mateMatch = line.match(/score mate (-?\d+)/);
+      if (mateMatch) {
+        const mateValue = parseInt(mateMatch[1], 10);
+        this.currentInfo.evaluation = mateValue > 0 ? 10000 - mateValue : -10000 - mateValue;
+      }
+      return;
+    }
+
+    if (line.startsWith('bestmove') && this.currentJob) {
+      const parts = line.split(/\s+/);
+      const bestMove = parts[1] && parts[1] !== '(none)' ? parts[1] : this.currentInfo.bestMove;
+      const resolve = this.currentJob.resolve;
+      const payload = {
+        bestMove: bestMove || null,
+        evaluation: this.currentInfo.evaluation ?? 0,
+      };
+      this.currentJob = null;
+      this.currentInfo = { bestMove: null, evaluation: 0 };
+      resolve(payload);
       this._processQueue();
-    } else if (line.includes('score cp')) {
-      const match = line.match(/score cp (-?\d+)/);
-      if (match) this._lastEval = parseInt(match[1]);
-    } else if (line.includes('score mate')) {
-      const match = line.match(/score mate (-?\d+)/);
-      if (match) this._lastEval = match[1] > 0 ? 10000 : -10000;
     }
   }
 
   _processQueue() {
-    if (this.queue.length > 0 && !this.currentResolve) {
-      const { command, resolve } = this.queue.shift();
-      this.currentResolve = resolve;
-      this.engine.stdin.write(command);
-    }
+    if (!this.engine || !this.isReady || this.currentJob || this.queue.length === 0) return;
+    this.currentJob = this.queue.shift();
+    this.currentInfo = { bestMove: null, evaluation: 0 };
+    this.engine.stdin.write(this.currentJob.command);
   }
 
-  analyzePosition(fen, depth = 15) {
+  analyzePosition(fen, depth = DEFAULT_DEPTH) {
     if (!this.engine || !this.isReady) {
       return Promise.resolve({ bestMove: null, evaluation: 0 });
     }
 
     return new Promise((resolve) => {
-      const command = `position fen ${fen}\ngo depth ${depth}\n`;
-      this.queue.push({ command, resolve });
-      if (!this.currentResolve) this._processQueue();
+      this.queue.push({
+        resolve,
+        command: `position fen ${fen}\ngo depth ${depth}\n`,
+      });
+      this._processQueue();
     });
   }
 
-  async analyzeGame(moves) {
-    const chess = new Chess();
+  async analyzeGame(moves, depth = DEFAULT_DEPTH) {
+    const game = new Chess();
     const analysis = [];
 
-    for (let i = 0; i < moves.length; i++) {
-      const move = moves[i];
-      try {
-        chess.move(move.san);
-        const fen = chess.fen();
-        const result = await this.analyzePosition(fen, 12);
+    let previousPlayerAdvantage = 0;
 
-        const prevEval = i > 0 ? analysis[i - 1].evaluation : 0;
-        const cpLoss = Math.abs((result.evaluation || 0) - prevEval);
+    for (const move of moves) {
+      const beforeTurn = game.turn();
+      const beforeFen = game.fen();
+      const preMove = await this.analyzePosition(beforeFen, depth);
+      const bestMoveBefore = preMove.bestMove;
 
-        let classification = 'normal';
-        if (cpLoss >= 300) classification = 'blunder';
-        else if (cpLoss >= 150) classification = 'mistake';
-        else if (cpLoss >= 50) classification = 'inaccuracy';
+      game.move(move.san);
 
-        analysis.push({
-          moveNumber: move.moveNumber,
-          san: move.san,
-          fen,
-          evaluation: result.evaluation || 0,
-          bestMove: result.bestMove,
-          cpLoss,
-          classification,
-        });
-      } catch {
-        analysis.push({
-          moveNumber: move.moveNumber,
-          san: move.san,
-          fen: chess.fen(),
-          evaluation: 0,
-          bestMove: null,
-          cpLoss: 0,
-          classification: 'normal',
-        });
-      }
+      const afterFen = game.fen();
+      const postMove = await this.analyzePosition(afterFen, depth);
+      const advantageAfter = normalizeEvalForSide(postMove.evaluation, beforeTurn);
+      const cpLoss = Math.max(0, Math.round(previousPlayerAdvantage - advantageAfter));
+
+      analysis.push({
+        moveNumber: move.moveNumber,
+        san: move.san,
+        fen: afterFen,
+        evaluation: postMove.evaluation || 0,
+        bestMove: bestMoveBefore,
+        cpLoss,
+        classification: classifyMove(cpLoss),
+      });
+
+      previousPlayerAdvantage = normalizeEvalForSide(postMove.evaluation, game.turn());
     }
 
     return analysis;
   }
 
   stop() {
-    if (this.engine) {
-      this.engine.stdin.write('quit\n');
-      this.engine = null;
-    }
+    if (!this.engine) return;
+    this.engine.stdin.write('quit\n');
+    this.engine = null;
+    this.isReady = false;
   }
 }
 
-// Fallback analysis without stockfish
 export function analyzeGameFallback(moves) {
   const chess = new Chess();
-  return moves.map((move, i) => {
+  return moves.map((move) => {
     try {
       chess.move(move.san);
     } catch {}
+
     return {
       moveNumber: move.moveNumber,
       san: move.san,

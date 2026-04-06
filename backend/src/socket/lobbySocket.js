@@ -69,14 +69,26 @@ export function setupLobbySocket(io, socket) {
   });
 
   socket.on('challenge_user', async ({ userId, timeControl, rated = false }) => {
+    if (!userId || userId === socket.userId) {
+      socket.emit('challenge_error', { error: 'Choose another player' });
+      return;
+    }
+
+    if (!io.isUserOnline?.(userId)) {
+      socket.emit('challenge_error', { error: 'That friend is not online right now' });
+      return;
+    }
+
     const challengeData = {
       challengeId: `${socket.userId}-${userId}-${Date.now()}`,
       from: socket.user,
+      fromUserId: socket.userId,
+      toUserId: userId,
       timeControl,
       rated,
     };
     io.to(`user:${userId}`).emit('game_challenge', challengeData);
-    socket.emit('challenge_sent', { toUserId: userId });
+    socket.emit('challenge_sent', challengeData);
   });
 
   socket.on('accept_challenge', async ({ challengerId, timeControl, rated }) => {

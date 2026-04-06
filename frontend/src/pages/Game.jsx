@@ -22,12 +22,13 @@ export default function Game() {
   const [chatInput, setChatInput] = useState('');
   const [boardFlipped, setBoardFlipped] = useState(false);
   const [showResignModal, setShowResignModal] = useState(false);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
   const chatEndRef = useRef(null);
   const moveStartTime = useRef(Date.now());
 
   const {
     game, chess, fen, moves, currentMoveIndex, clock, playerColor,
-    isSpectator, gameOver, isGameActive, initGame, applyMove, goToMove,
+    isSpectator, gameOver, isGameActive, initGame, goToMove,
   } = useGameStore();
 
   const { makeMove, resign, offerDraw, acceptDraw, declineDraw, drawOffer } = useGame(id);
@@ -53,9 +54,7 @@ export default function Game() {
           socket.emit('spectate_game', { gameId: id });
         }
 
-        // Join chat room
         socket.emit('join_room', { roomId: `game-${id}` });
-
         moveStartTime.current = Date.now();
       } catch {
         toast.error('Game not found');
@@ -67,9 +66,7 @@ export default function Game() {
 
     loadGame();
 
-    const handleChatMessage = (msg) => {
-      setChatMessages(prev => [...prev, msg]);
-    };
+    const handleChatMessage = (msg) => setChatMessages((prev) => [...prev, msg]);
 
     socket.on('receive_message', handleChatMessage);
     return () => {
@@ -77,7 +74,7 @@ export default function Game() {
       socket.emit('leave_game', { gameId: id });
       socket.emit('leave_room', { roomId: `game-${id}` });
     };
-  }, [id, user, accessToken]);
+  }, [id, user, accessToken, initGame, navigate]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -92,8 +89,7 @@ export default function Game() {
 
   const sendChat = () => {
     if (!chatInput.trim()) return;
-    const socket = getSocket();
-    socket?.emit('send_message', { roomId: `game-${id}`, content: chatInput });
+    getSocket()?.emit('send_message', { roomId: `game-${id}`, content: chatInput });
     setChatInput('');
   };
 
@@ -101,7 +97,7 @@ export default function Game() {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     if (e.key === 'ArrowLeft') goToMove(Math.max(-1, currentMoveIndex - 1));
     else if (e.key === 'ArrowRight') goToMove(Math.min(moves.length - 1, currentMoveIndex + 1));
-    else if (e.key === 'f') setBoardFlipped(f => !f);
+    else if (e.key.toLowerCase() === 'f') setBoardFlipped((value) => !value);
   }, [goToMove, currentMoveIndex, moves.length]);
 
   useEffect(() => {
@@ -109,12 +105,35 @@ export default function Game() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
 
+  useEffect(() => {
+    if (!isGameActive || isSpectator) return;
+
+    const handleBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    const handlePopState = () => {
+      window.history.pushState(null, '', window.location.href);
+      setShowLeaveModal(true);
+    };
+
+    window.history.pushState(null, '', window.location.href);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('popstate', handlePopState);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [isGameActive, isSpectator]);
+
   if (loading || !game) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="text-5xl animate-pulse">♔</div>
-          <p className="text-muted">Loading game...</p>
+      <div className="flex min-h-screen items-center justify-center bg-charcoal-900">
+        <div className="text-center">
+          <div className="mx-auto h-14 w-14 animate-pulse rounded-2xl bg-forest/20" />
+          <p className="mt-4 text-sm text-cream/50">Loading game...</p>
         </div>
       </div>
     );
@@ -128,216 +147,249 @@ export default function Game() {
   const bottomColor = orientation === 'white' ? 'white' : 'black';
   const isWhiteTurn = chess?.turn() === 'w';
   const isMyTurn = (isWhiteTurn && playerColor === 'white') || (!isWhiteTurn && playerColor === 'black');
-
   const lastMove = moves.length > 0 ? moves[moves.length - 1] : null;
 
+  const requestLeave = () => {
+    if (isGameActive && !isSpectator) {
+      setShowLeaveModal(true);
+      return;
+    }
+    navigate('/play');
+  };
+
+  const handleConfirmLeave = () => {
+    if (isGameActive && !isSpectator) {
+      resign();
+    }
+    setShowLeaveModal(false);
+    navigate('/play');
+  };
+
   return (
-    <div className="min-h-screen bg-charcoal flex flex-col">
-      {/* Top bar */}
-      <div className="bg-charcoal-900 border-b border-charcoal-700 px-4 py-2 flex items-center justify-between">
-        <Link to="/dashboard" className="flex items-center gap-2 text-sm text-muted hover:text-cream transition-colors">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
-          Back
-        </Link>
-        <div className="flex items-center gap-3 text-xs text-muted">
-          <span className={`badge ${game.rated ? 'bg-gold/20 text-gold' : 'bg-charcoal-700 text-muted'}`}>
-            {game.rated ? 'Rated' : 'Casual'}
-          </span>
-          <span>{game.timeControl}</span>
-          {isSpectator && <span className="badge bg-charcoal-700">Spectating</span>}
+    <div className="min-h-screen bg-charcoal-900">
+      <div className="border-b border-charcoal-700 bg-charcoal-950/95 backdrop-blur">
+        <div className="flex w-full items-center justify-between gap-3 px-3 py-3 sm:px-4 lg:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={requestLeave}
+              className="rounded-xl border border-charcoal-700 bg-charcoal-800 px-3 py-2 text-sm font-semibold text-cream/70 hover:text-cream"
+            >
+              Back
+            </button>
+            <div>
+              <p className="text-sm font-semibold">Live Game</p>
+              <p className="text-xs text-cream/45">{game.timeControl} • {game.rated ? 'Rated' : 'Casual'} {isSpectator ? '• Spectating' : ''}</p>
+            </div>
+          </div>
+
+          <button onClick={() => setBoardFlipped((value) => !value)} className="btn-secondary px-4 py-2 text-sm">
+            Flip Board
+          </button>
         </div>
-        <button onClick={() => setBoardFlipped(f => !f)} className="btn-ghost text-xs px-2 py-1">
-          Flip Board (f)
-        </button>
       </div>
 
-      <div className="flex-1 flex flex-col xl:flex-row gap-4 p-4 max-w-[1400px] mx-auto w-full">
-        {/* Board area */}
-        <div className="flex-1 flex flex-col items-center">
-          {/* Top player */}
-          <div className="w-full max-w-[560px] flex items-center justify-between mb-2 px-1">
-            <PlayerCard user={topPlayer} color={topColor} compact />
-            {fen && <CapturedPieces fen={fen} color={topColor} />}
-            <Clock
-              timeMs={topColor === 'white' ? clock.white : clock.black}
-              isActive={!gameOver && (topColor === 'white' ? isWhiteTurn : !isWhiteTurn)}
-              color={topColor}
-            />
-          </div>
-
-          {/* Chess board */}
-          <div className="w-full max-w-[560px]">
-            {fen && (
-              <ChessBoard
-                fen={currentMoveIndex === moves.length - 1 ? fen : undefined}
-                orientation={orientation}
-                interactive={isMyTurn && isGameActive && !isSpectator}
-                onMove={handleMove}
-                lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
-                theme={localStorage.getItem('chess-theme') || 'classic'}
+      <div className="grid w-full gap-5 px-3 py-4 xl:grid-cols-[minmax(0,1fr)_360px] sm:px-4 lg:px-6">
+        <section className="chesscom-panel p-4 sm:p-5">
+          <div className="flex w-full flex-col items-center">
+            <div className="mb-3 flex w-full max-w-[760px] items-center justify-between gap-3">
+              <PlayerCard user={topPlayer} color={topColor} compact />
+              {fen && <CapturedPieces fen={fen} color={topColor} />}
+              <Clock
+                timeMs={topColor === 'white' ? clock.white : clock.black}
+                isActive={!gameOver && (topColor === 'white' ? isWhiteTurn : !isWhiteTurn)}
+                color={topColor}
               />
-            )}
-          </div>
+            </div>
 
-          {/* Bottom player */}
-          <div className="w-full max-w-[560px] flex items-center justify-between mt-2 px-1">
-            <PlayerCard user={bottomPlayer} color={bottomColor} compact />
-            {fen && <CapturedPieces fen={fen} color={bottomColor} />}
-            <Clock
-              timeMs={bottomColor === 'white' ? clock.white : clock.black}
-              isActive={!gameOver && (bottomColor === 'white' ? isWhiteTurn : !isWhiteTurn)}
-              color={bottomColor}
-            />
-          </div>
-        </div>
+            <div className="w-full max-w-[760px] overflow-hidden rounded-2xl border border-black/20 shadow-[0_22px_44px_rgba(0,0,0,0.28)]">
+              {fen && (
+                <ChessBoard
+                  fen={currentMoveIndex === moves.length - 1 ? fen : undefined}
+                  orientation={orientation}
+                  interactive={isMyTurn && isGameActive && !isSpectator}
+                  onMove={handleMove}
+                  lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
+                  theme="tournament"
+                />
+              )}
+            </div>
 
-        {/* Side panel */}
-        <div className="xl:w-80 flex flex-col gap-4">
-          {/* Game over overlay */}
+            <div className="mt-3 flex w-full max-w-[760px] items-center justify-between gap-3">
+              <PlayerCard user={bottomPlayer} color={bottomColor} compact />
+              {fen && <CapturedPieces fen={fen} color={bottomColor} />}
+              <Clock
+                timeMs={bottomColor === 'white' ? clock.white : clock.black}
+                isActive={!gameOver && (bottomColor === 'white' ? isWhiteTurn : !isWhiteTurn)}
+                color={bottomColor}
+              />
+            </div>
+          </div>
+        </section>
+
+        <aside className="space-y-4">
           <AnimatePresence>
             {gameOver && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="card p-6 text-center border-gold/40"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="chesscom-panel p-5 text-center"
               >
-                <div className="text-4xl mb-2">
-                  {gameOver.result === playerColor ? '🏆' : gameOver.result === 'draw' ? '🤝' : '💀'}
-                </div>
-                <h3 className="font-display text-xl font-bold">
-                  {gameOver.result === 'draw' ? 'Draw!' : gameOver.result === playerColor ? 'You Win!' : 'You Lose!'}
-                </h3>
-                <p className="text-muted text-sm capitalize mt-1">{gameOver.reason}</p>
-                {gameOver.eloChanges && (
-                  <p className={`font-semibold mt-2 ${
-                    (playerColor === 'white' ? gameOver.eloChanges.whiteChange : gameOver.eloChanges.blackChange) >= 0
-                      ? 'text-green-400' : 'text-red-400'
-                  }`}>
-                    {(playerColor === 'white' ? gameOver.eloChanges.whiteChange : gameOver.eloChanges.blackChange) >= 0 ? '+' : ''}
-                    {playerColor === 'white' ? gameOver.eloChanges.whiteChange : gameOver.eloChanges.blackChange} rating
-                  </p>
-                )}
-                <div className="flex gap-2 mt-4">
-                  <Link to={`/analysis/${id}`} className="btn-primary flex-1 text-sm py-2">Analysis</Link>
-                  <Link to="/play" className="btn-secondary flex-1 text-sm py-2">New Game</Link>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cream/45">Game Over</p>
+                <h2 className="mt-3 text-2xl font-bold">
+                  {gameOver.result === 'draw' ? 'Draw' : gameOver.result === playerColor ? 'You Won' : 'You Lost'}
+                </h2>
+                <p className="mt-1 text-sm capitalize text-cream/55">{gameOver.reason}</p>
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <Link to={`/analysis/${id}`} className="btn-primary py-3 text-sm">Analysis</Link>
+                  <Link to="/play" className="btn-secondary py-3 text-sm">New Game</Link>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Draw offer */}
           <AnimatePresence>
             {drawOffer && (
               <motion.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="card p-4 border-yellow-500/40 bg-yellow-500/5"
+                className="chesscom-panel border-yellow-500/30 bg-yellow-500/5 p-4"
               >
-                <p className="text-sm font-medium mb-3">🤝 Opponent offers a draw</p>
-                <div className="flex gap-2">
-                  <button onClick={acceptDraw} className="btn-primary flex-1 py-2 text-sm">Accept</button>
-                  <button onClick={declineDraw} className="btn-secondary flex-1 py-2 text-sm">Decline</button>
+                <p className="font-semibold">Opponent offered a draw</p>
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <button onClick={acceptDraw} className="btn-primary py-3 text-sm">Accept</button>
+                  <button onClick={declineDraw} className="btn-secondary py-3 text-sm">Decline</button>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Move list */}
-          <div className="card flex-1 flex flex-col min-h-48">
-            <div className="px-4 py-3 border-b border-charcoal-700 flex items-center justify-between">
-              <h3 className="font-semibold text-sm">Moves</h3>
+          <div className="chesscom-panel overflow-hidden">
+            <div className="flex items-center justify-between border-b border-charcoal-700 px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold">Moves</p>
+                <p className="text-xs text-cream/45">Use arrow keys to review</p>
+              </div>
               <div className="flex gap-1">
                 {[
-                  { icon: '⏮', action: () => goToMove(-1) },
-                  { icon: '◀', action: () => goToMove(Math.max(-1, currentMoveIndex - 1)) },
-                  { icon: '▶', action: () => goToMove(Math.min(moves.length - 1, currentMoveIndex + 1)) },
-                  { icon: '⏭', action: () => goToMove(moves.length - 1) },
+                  { icon: '<<', action: () => goToMove(-1) },
+                  { icon: '<', action: () => goToMove(Math.max(-1, currentMoveIndex - 1)) },
+                  { icon: '>', action: () => goToMove(Math.min(moves.length - 1, currentMoveIndex + 1)) },
+                  { icon: '>>', action: () => goToMove(moves.length - 1) },
                 ].map(({ icon, action }) => (
-                  <button key={icon} onClick={action} className="btn-ghost px-2 py-1 text-xs">{icon}</button>
+                  <button key={icon} onClick={action} className="rounded-lg bg-charcoal-700 px-2.5 py-1.5 text-xs font-semibold text-cream/70 hover:text-cream">
+                    {icon}
+                  </button>
                 ))}
               </div>
             </div>
-            <div className="flex-1 overflow-hidden p-3">
-              <MoveList
-                moves={moves}
-                currentIndex={currentMoveIndex}
-                onMoveClick={goToMove}
-                className="h-full"
-              />
+            <div className="h-72 p-3">
+              <MoveList moves={moves} currentIndex={currentMoveIndex} onMoveClick={goToMove} className="h-full" />
             </div>
           </div>
 
-          {/* Game controls */}
           {isGameActive && !isSpectator && (
-            <div className="flex gap-2">
-              <button onClick={offerDraw} className="btn-secondary flex-1 text-sm py-2">½ Draw</button>
-              <button onClick={() => setShowResignModal(true)} className="btn-secondary flex-1 text-sm py-2 text-red-400 hover:bg-red-500/10">Resign</button>
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={offerDraw} className="btn-secondary py-3 text-sm">Offer Draw</button>
+              <button onClick={() => setShowResignModal(true)} className="rounded-lg border border-red-500/25 bg-red-500/10 px-6 py-3 text-sm font-semibold text-red-300 transition-colors hover:bg-red-500/15">
+                Resign
+              </button>
             </div>
           )}
 
-          {/* Chat */}
-          <div className="card flex flex-col h-48">
-            <div className="px-3 py-2 border-b border-charcoal-700">
-              <h3 className="font-semibold text-xs text-muted uppercase tracking-wide">Game Chat</h3>
+          <div className="chesscom-panel overflow-hidden">
+            <div className="border-b border-charcoal-700 px-4 py-3">
+              <p className="text-sm font-semibold">Chat</p>
             </div>
-            <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
-              {chatMessages.map(msg => (
-                <div key={msg.id} className="text-xs">
-                  <span className={`font-medium ${msg.sender?.id === user?.id ? 'text-gold' : 'text-cream'}`}>
-                    {msg.sender?.username}:
-                  </span>{' '}
-                  <span className="text-cream/80">{msg.content}</span>
+            <div className="h-48 space-y-2 overflow-y-auto px-4 py-3 text-sm">
+              {chatMessages.map((msg) => (
+                <div key={msg.id} className="rounded-xl bg-charcoal-700/70 px-3 py-2">
+                  <span className={`font-semibold ${msg.sender?.id === user?.id ? 'text-forest-light' : 'text-cream'}`}>
+                    {msg.sender?.username}
+                  </span>
+                  <span className="ml-2 text-cream/75">{msg.content}</span>
                 </div>
               ))}
               <div ref={chatEndRef} />
             </div>
-            <div className="p-2 border-t border-charcoal-700">
+            <div className="border-t border-charcoal-700 p-3">
               <div className="flex gap-2">
                 <input
                   type="text"
-                  className="input text-xs py-1.5 flex-1"
-                  placeholder="Type a message..."
+                  className="input flex-1 py-2 text-sm"
+                  placeholder="Type a message"
                   value={chatInput}
-                  onChange={e => setChatInput(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && sendChat()}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && sendChat()}
                   maxLength={200}
                 />
-                <button onClick={sendChat} className="btn-primary px-3 py-1.5 text-xs">Send</button>
+                <button onClick={sendChat} className="btn-primary px-4 py-2 text-sm">Send</button>
               </div>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
 
-      {/* Resign confirmation modal */}
       <AnimatePresence>
+        {showLeaveModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+            onClick={() => setShowLeaveModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.95 }}
+              className="chesscom-panel w-full max-w-sm p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="text-xl font-bold">Leave this game?</h3>
+              <p className="mt-2 text-sm text-cream/55">
+                If you leave now, the game should count as a resignation. Do you want to continue playing or resign and leave?
+              </p>
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <button onClick={() => setShowLeaveModal(false)} className="btn-secondary py-3 text-sm">Continue</button>
+                <button
+                  onClick={handleConfirmLeave}
+                  className="rounded-lg border border-red-500/25 bg-red-500/10 px-6 py-3 text-sm font-semibold text-red-300 hover:bg-red-500/15"
+                >
+                  Resign and Leave
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
         {showResignModal && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
             onClick={() => setShowResignModal(false)}
           >
             <motion.div
-              initial={{ scale: 0.9 }}
+              initial={{ scale: 0.95 }}
               animate={{ scale: 1 }}
-              exit={{ scale: 0.9 }}
-              className="card p-6 max-w-sm w-full"
-              onClick={e => e.stopPropagation()}
+              exit={{ scale: 0.95 }}
+              className="chesscom-panel w-full max-w-sm p-6"
+              onClick={(e) => e.stopPropagation()}
             >
-              <h3 className="font-display text-xl font-bold mb-2">Resign?</h3>
-              <p className="text-muted text-sm mb-4">Are you sure you want to resign this game?</p>
-              <div className="flex gap-3">
+              <h3 className="text-xl font-bold">Resign this game?</h3>
+              <p className="mt-2 text-sm text-cream/55">This will immediately end the game in your opponent&apos;s favor.</p>
+              <div className="mt-5 grid grid-cols-2 gap-3">
                 <button
-                  onClick={() => { resign(); setShowResignModal(false); }}
-                  className="btn-secondary flex-1 text-red-400 hover:bg-red-500/10"
+                  onClick={() => {
+                    resign();
+                    setShowResignModal(false);
+                  }}
+                  className="rounded-lg border border-red-500/25 bg-red-500/10 px-6 py-3 text-sm font-semibold text-red-300 hover:bg-red-500/15"
                 >
                   Resign
                 </button>
-                <button onClick={() => setShowResignModal(false)} className="btn-primary flex-1">Cancel</button>
+                <button onClick={() => setShowResignModal(false)} className="btn-secondary py-3 text-sm">Cancel</button>
               </div>
             </motion.div>
           </motion.div>

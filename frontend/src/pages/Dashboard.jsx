@@ -7,48 +7,52 @@ import { getSocket } from '../services/socketService.js';
 import api from '../services/api.js';
 
 const QUICK_GAMES = [
-  { label: '1 min',  tc: '1+0',  icon: '⚡', color: 'from-red-600 to-red-800'     },
-  { label: '3 min',  tc: '3+0',  icon: '🔥', color: 'from-orange-500 to-orange-700'},
-  { label: '5 min',  tc: '5+0',  icon: '⏱️', color: 'from-yellow-500 to-yellow-700'},
-  { label: '10 min', tc: '10+0', icon: '⏰', color: 'from-green-600 to-green-800'  },
-  { label: '30 min', tc: '30+0', icon: '📚', color: 'from-blue-600 to-blue-800'   },
+  { label: '1 min', tc: '1+0', caption: 'Bullet' },
+  { label: '3 min', tc: '3+0', caption: 'Blitz' },
+  { label: '10 min', tc: '10+0', caption: 'Rapid' },
+  { label: '15 | 10', tc: '15+10', caption: 'Classical' },
 ];
 
 const BOT_LEVELS = [
-  { level: 1, name: 'Beginner', icon: '🟢' },
-  { level: 3, name: 'Intermediate', icon: '🟡' },
-  { level: 5, name: 'Expert', icon: '🔴' },
+  { level: 1, name: 'Beginner', desc: 'Relaxed practice' },
+  { level: 3, name: 'Intermediate', desc: 'Good sparring' },
+  { level: 5, name: 'Expert', desc: 'Tough defense' },
 ];
 
 export default function Dashboard() {
   const { user } = useAuthStore();
-  const navigate  = useNavigate();
-  const [dailyPuzzle,  setDailyPuzzle]  = useState(null);
-  const [recentGames,  setRecentGames]  = useState([]);
-  const [seeking,      setSeeking]      = useState(false);
-  const [seekingTC,    setSeekingTC]    = useState('');
-  const [onlineFriends,setOnlineFriends]= useState([]);
+  const navigate = useNavigate();
+  const [dailyPuzzle, setDailyPuzzle] = useState(null);
+  const [recentGames, setRecentGames] = useState([]);
+  const [seeking, setSeeking] = useState(false);
+  const [seekingTC, setSeekingTC] = useState('');
 
   useEffect(() => {
-    api.get('/puzzles/daily').then(r => setDailyPuzzle(r.data)).catch(() => {});
-    api.get(`/users/${user.username}/games?limit=6`).then(r => setRecentGames(r.data.games || [])).catch(() => {});
+    api.get('/puzzles/daily').then((r) => setDailyPuzzle(r.data)).catch(() => {});
+    api.get(`/users/${user.username}/games?limit=5`).then((r) => setRecentGames(r.data.games || [])).catch(() => {});
   }, [user.username]);
 
   useEffect(() => {
     const socket = getSocket();
     if (!socket) return;
-    const onMatch = (d) => { setSeeking(false); setSeekingTC(''); navigate(`/game/${d.gameId}`); };
-    const onOnline  = ({ userId }) => setOnlineFriends(p => [...new Set([...p, userId])]);
-    const onOffline = ({ userId }) => setOnlineFriends(p => p.filter(id => id !== userId));
-    socket.on('match_found',  onMatch);
-    socket.on('user_online',  onOnline);
-    socket.on('user_offline', onOffline);
-    return () => { socket.off('match_found', onMatch); socket.off('user_online', onOnline); socket.off('user_offline', onOffline); };
+
+    const onMatch = (payload) => {
+      setSeeking(false);
+      setSeekingTC('');
+      navigate(`/game/${payload.gameId}`);
+    };
+
+    socket.on('match_found', onMatch);
+    return () => socket.off('match_found', onMatch);
   }, [navigate]);
 
   const handleQuickPlay = (tc) => {
     const socket = getSocket();
-    if (!socket?.connected) { navigate('/play'); return; }
+    if (!socket?.connected) {
+      navigate('/play');
+      return;
+    }
+
     setSeeking(true);
     setSeekingTC(tc);
     socket.emit('seek_game', { timeControl: tc, rated: true });
@@ -61,234 +65,264 @@ export default function Dashboard() {
   };
 
   const winRate = user.gamesPlayed > 0 ? Math.round((user.wins / user.gamesPlayed) * 100) : 0;
+  const scoreRow = [
+    { label: 'Wins', value: user.wins, tone: 'text-forest-light bg-forest/15' },
+    { label: 'Losses', value: user.losses, tone: 'text-red-300 bg-red-500/10' },
+    { label: 'Draws', value: user.draws, tone: 'text-gold bg-gold/15' },
+  ];
 
   return (
-    <div className="h-full overflow-auto bg-charcoal">
-      <div className="max-w-6xl mx-auto px-6 py-6">
-
-        {/* ── Header ── */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="font-display text-2xl font-bold">
-              Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'},{' '}
-              <span className="text-gold">{user.username}</span>
-            </h1>
-            <p className="text-muted text-sm mt-0.5">Ready to play?</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <p className="text-gold font-bold font-display text-xl">{user.rating}</p>
-              <p className="text-xs text-muted">Rating</p>
+    <div className="px-4 py-5 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <section className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+          <div className="card overflow-hidden">
+            <div className="border-b border-charcoal-700 bg-[linear-gradient(135deg,rgba(129,182,76,0.18),rgba(255,255,255,0.02))] px-6 py-6">
+              <p className="panel-label">Home</p>
+              <h1 className="mt-2 text-3xl font-bold sm:text-4xl">
+                Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}, {user.username}
+              </h1>
+              <p className="mt-3 max-w-2xl text-base leading-7 text-cream/68">
+                This dashboard now follows the same feature-led pattern as Chess.com: play fast, solve a puzzle, and jump into review without digging through menus.
+              </p>
             </div>
-          </div>
-        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-
-          {/* ── Left column ── */}
-          <div className="lg:col-span-2 space-y-5">
-
-            {/* Quick play buttons */}
-            <div className="card p-5">
-              <h2 className="font-semibold text-sm text-muted uppercase tracking-wide mb-4">Quick Game</h2>
-
-              {seeking ? (
-                <div className="flex items-center gap-4 p-4 bg-gold/10 rounded-xl border border-gold/30">
-                  <div className="w-3 h-3 bg-gold rounded-full animate-pulse" />
-                  <div className="flex-1">
-                    <p className="font-semibold text-gold">Seeking opponent…</p>
-                    <p className="text-sm text-muted">{seekingTC} • Rated</p>
+            <div className="grid gap-6 px-6 py-6 lg:grid-cols-[1fr_0.9fr]">
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="panel-label">Quick Pairing</p>
+                    <h2 className="mt-2 text-2xl font-bold">Start a new game</h2>
                   </div>
-                  <button onClick={cancelSeek} className="btn-secondary text-sm py-1.5 px-4">Cancel</button>
+                  <Link to="/play" className="text-sm font-semibold text-forest-light hover:text-forest">
+                    More options
+                  </Link>
                 </div>
-              ) : (
-                <div className="grid grid-cols-5 gap-2">
-                  {QUICK_GAMES.map(g => (
-                    <motion.button
-                      key={g.tc}
-                      whileHover={{ scale: 1.04 }}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() => handleQuickPlay(g.tc)}
-                      className={`flex flex-col items-center gap-1.5 p-4 rounded-xl bg-gradient-to-b ${g.color} border border-white/10 hover:border-white/30 transition-all shadow-lg`}
-                    >
-                      <span className="text-2xl">{g.icon}</span>
-                      <span className="font-bold text-sm text-white">{g.label}</span>
-                    </motion.button>
+
+                {seeking ? (
+                  <div className="mt-5 rounded-2xl border border-forest/30 bg-forest/10 p-5">
+                    <div className="flex items-center gap-3">
+                      <div className="h-3 w-3 rounded-full bg-forest animate-pulse" />
+                      <div>
+                        <p className="font-semibold text-forest-light">Looking for an opponent</p>
+                        <p className="text-sm text-cream/60">{seekingTC} rated queue</p>
+                      </div>
+                    </div>
+                    <button onClick={cancelSeek} className="btn-secondary mt-4 px-4 py-2 text-sm">
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                    {QUICK_GAMES.map((game) => (
+                      <motion.button
+                        key={game.tc}
+                        whileHover={{ y: -2 }}
+                        whileTap={{ scale: 0.985 }}
+                        onClick={() => handleQuickPlay(game.tc)}
+                        className="rounded-2xl border border-charcoal-600 bg-charcoal-700/90 p-5 text-left transition-colors hover:border-forest/40 hover:bg-charcoal-700"
+                      >
+                        <p className="panel-label">{game.caption}</p>
+                        <p className="mt-3 text-3xl font-bold">{game.label}</p>
+                        <p className="mt-2 text-sm text-cream/60">Rated live game</p>
+                      </motion.button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                  <Link to="/play" className="btn-primary flex-1 py-3 text-center text-sm">
+                    Play Online
+                  </Link>
+                  <Link
+                    to="/play"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate('/play', { state: { tab: 'friend' } });
+                    }}
+                    className="btn-secondary flex-1 py-3 text-center text-sm"
+                  >
+                    Play a Friend
+                  </Link>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-charcoal-700 bg-charcoal-900/70 p-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="panel-label">Account Snapshot</p>
+                    <p className="mt-2 text-4xl font-bold text-forest-light">{user.rating}</p>
+                  </div>
+                  <div className="rounded-2xl bg-charcoal-800 px-4 py-3 text-right">
+                    <p className="text-sm font-semibold">{winRate}%</p>
+                    <p className="text-xs text-cream/45">Win rate</p>
+                  </div>
+                </div>
+
+                <div className="mt-5 grid grid-cols-3 gap-3">
+                  {scoreRow.map((item) => (
+                    <div key={item.label} className={`rounded-2xl px-3 py-4 text-center ${item.tone}`}>
+                      <p className="text-2xl font-bold">{item.value}</p>
+                      <p className="mt-1 text-xs uppercase tracking-[0.18em] text-cream/65">{item.label}</p>
+                    </div>
                   ))}
                 </div>
-              )}
 
-              <div className="flex gap-3 mt-4">
-                <Link to="/play" className="btn-secondary flex-1 text-center text-sm py-2.5">More Options</Link>
-                <Link to="/play" onClick={e => { e.preventDefault(); navigate('/play', { state: { tab: 'friend' } }); }} className="btn-secondary flex-1 text-center text-sm py-2.5">
-                  Play a Friend
-                </Link>
-              </div>
-            </div>
-
-            {/* Play vs Computer */}
-            <div className="card p-5">
-              <h2 className="font-semibold text-sm text-muted uppercase tracking-wide mb-4">Play vs Computer</h2>
-              <div className="grid grid-cols-3 gap-3">
-                {BOT_LEVELS.map(b => (
-                  <motion.button
-                    key={b.level}
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => navigate('/game/bot', { state: { level: b.level, timeControl: '10+0', playerColor: 'white' } })}
-                    className="flex flex-col items-center gap-2 p-4 card border-charcoal-600 hover:border-gold/50 transition-all"
-                  >
-                    <span className="text-2xl">{b.icon}</span>
-                    <span className="text-sm font-medium">{b.name}</span>
-                    <span className="text-xs text-muted">vs Bot</span>
-                  </motion.button>
-                ))}
-              </div>
-            </div>
-
-            {/* Recent Games */}
-            <div className="card p-5">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-semibold text-sm text-muted uppercase tracking-wide">Recent Games</h2>
-                <Link to={`/profile/${user.username}`} className="text-xs text-gold hover:text-gold-400 transition-colors">View all</Link>
-              </div>
-
-              {recentGames.length === 0 ? (
-                <div className="text-center py-8 text-muted">
-                  <p className="text-3xl mb-2">♟</p>
-                  <p className="text-sm">No games yet. Play your first game!</p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {recentGames.map(game => {
-                    const isWhite   = game.whitePlayerId === user.id;
-                    const opponent  = isWhite ? game.blackPlayer : game.whitePlayer;
-                    const myColor   = isWhite ? 'white' : 'black';
-                    const resultFor = game.result === 'draw' ? 'draw' : game.result === myColor ? 'win' : 'loss';
-                    const ratingChg = isWhite
-                      ? (game.whiteRatingAfter && game.whiteRatingBefore ? game.whiteRatingAfter - game.whiteRatingBefore : null)
-                      : (game.blackRatingAfter && game.blackRatingBefore ? game.blackRatingAfter - game.blackRatingBefore : null);
-
-                    return (
-                      <Link
-                        key={game.id}
-                        to={`/analysis/${game.id}`}
-                        className="flex items-center gap-3 p-3 rounded-lg hover:bg-charcoal-700 transition-colors group"
-                      >
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${
-                          resultFor === 'win'  ? 'bg-green-500/20 text-green-400' :
-                          resultFor === 'loss' ? 'bg-red-500/20   text-red-400'  :
-                                                 'bg-yellow-500/20 text-yellow-400'
-                        }`}>
-                          {resultFor === 'win' ? 'W' : resultFor === 'loss' ? 'L' : 'D'}
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">{opponent?.username}</p>
-                          <p className="text-xs text-muted">{game.timeControl} · {game._count?.moves || 0} moves</p>
-                        </div>
-
-                        {ratingChg !== null && (
-                          <span className={`text-sm font-bold shrink-0 ${ratingChg >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                            {ratingChg >= 0 ? '+' : ''}{ratingChg}
-                          </span>
-                        )}
-
-                        <svg className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                        </svg>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* ── Right column ── */}
-          <div className="space-y-5">
-
-            {/* Stats card */}
-            <div className="card p-5">
-              <h2 className="font-semibold text-sm text-muted uppercase tracking-wide mb-4">Your Stats</h2>
-              <div className="grid grid-cols-3 gap-3 mb-4">
-                {[
-                  { label: 'Wins',   val: user.wins,   color: 'text-green-400'  },
-                  { label: 'Losses', val: user.losses, color: 'text-red-400'    },
-                  { label: 'Draws',  val: user.draws,  color: 'text-yellow-400' },
-                ].map(s => (
-                  <div key={s.label} className="text-center bg-charcoal-700/50 rounded-lg py-3">
-                    <div className={`font-display text-xl font-bold ${s.color}`}>{s.val}</div>
-                    <div className="text-xs text-muted mt-0.5">{s.label}</div>
+                <div className="mt-5">
+                  <div className="mb-2 flex items-center justify-between text-xs text-cream/55">
+                    <span>Progress this season</span>
+                    <span>{user.gamesPlayed} games</span>
                   </div>
-                ))}
-              </div>
-
-              {/* Win rate bar */}
-              <div>
-                <div className="flex justify-between text-xs text-muted mb-1">
-                  <span>Win rate</span>
-                  <span className="text-green-400 font-medium">{winRate}%</span>
-                </div>
-                <div className="w-full bg-charcoal-700 rounded-full h-2">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${winRate}%` }}
-                    transition={{ duration: 1, ease: 'easeOut' }}
-                    className="h-2 rounded-full bg-gradient-to-r from-green-600 to-green-400"
-                  />
-                </div>
-                <p className="text-xs text-muted mt-2">{user.gamesPlayed} games played</p>
-              </div>
-            </div>
-
-            {/* Daily Puzzle */}
-            <div className="card p-4">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="font-semibold text-sm text-muted uppercase tracking-wide">Daily Puzzle</h2>
-                {dailyPuzzle && <span className="badge bg-gold/20 text-gold text-xs">{dailyPuzzle.rating} ★</span>}
-              </div>
-              {dailyPuzzle ? (
-                <>
-                  <div className="rounded-lg overflow-hidden mb-3">
-                    <Chessboard
-                      position={dailyPuzzle.fen}
-                      arePiecesDraggable={false}
-                      customLightSquareStyle={{ backgroundColor: '#f0d9b5' }}
-                      customDarkSquareStyle={{ backgroundColor: '#b58863' }}
+                  <div className="h-2 rounded-full bg-charcoal-700">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.min(Math.max(winRate, 8), 100)}%` }}
+                      transition={{ duration: 0.8, ease: 'easeOut' }}
+                      className="h-2 rounded-full bg-gradient-to-r from-forest to-forest-light"
                     />
                   </div>
-                  <Link to="/puzzles" className="btn-primary w-full text-center text-sm py-2.5 block">
-                    Solve Puzzle
-                  </Link>
-                </>
-              ) : (
-                <div className="h-32 flex items-center justify-center text-muted text-sm">Loading…</div>
-              )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-6">
+            <div className="card p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="panel-label">Daily Puzzle</p>
+                  <h2 className="mt-2 text-2xl font-bold">Tactics for today</h2>
+                </div>
+                {dailyPuzzle?.rating && (
+                  <span className="rounded-full bg-gold/15 px-3 py-1 text-sm font-semibold text-gold">
+                    {dailyPuzzle.rating}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 overflow-hidden rounded-2xl border border-charcoal-600">
+                {dailyPuzzle ? (
+                  <Chessboard
+                    id="dashboard-puzzle"
+                    position={dailyPuzzle.fen}
+                    arePiecesDraggable={false}
+                    customLightSquareStyle={{ backgroundColor: '#eeeed2' }}
+                    customDarkSquareStyle={{ backgroundColor: '#769656' }}
+                  />
+                ) : (
+                  <div className="flex h-72 items-center justify-center bg-charcoal-700 text-sm text-cream/55">
+                    Loading puzzle...
+                  </div>
+                )}
+              </div>
+
+              <Link to="/puzzles" className="btn-primary mt-4 block w-full py-3 text-center text-sm">
+                Solve Puzzle
+              </Link>
             </div>
 
-            {/* Quick links */}
-            <div className="card p-4">
-              <h2 className="font-semibold text-sm text-muted uppercase tracking-wide mb-3">Explore</h2>
-              <div className="space-y-1">
-                {[
-                  { to: '/learn',       label: 'Chess Lessons',  icon: '📚' },
-                  { to: '/tournaments', label: 'Tournaments',    icon: '🏆' },
-                  { to: '/leaderboard', label: 'Leaderboard',    icon: '👑' },
-                  { to: '/friends',     label: 'Friends',        icon: '👥' },
-                ].map(l => (
-                  <Link key={l.to} to={l.to} className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-charcoal-700 transition-colors text-sm group">
-                    <span className="text-base">{l.icon}</span>
-                    <span className="group-hover:text-gold transition-colors">{l.label}</span>
-                    <svg className="w-3.5 h-3.5 text-muted ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                    </svg>
-                  </Link>
+            <div className="card p-5">
+              <p className="panel-label">Play Bots</p>
+              <div className="mt-4 grid gap-3">
+                {BOT_LEVELS.map((bot) => (
+                  <button
+                    key={bot.level}
+                    onClick={() => navigate('/game/bot', { state: { level: bot.level, timeControl: '10+0', playerColor: 'white' } })}
+                    className="flex items-center justify-between rounded-2xl border border-charcoal-600 bg-charcoal-700/70 px-4 py-4 text-left transition-colors hover:border-forest/40"
+                  >
+                    <div>
+                      <p className="font-semibold">{bot.name}</p>
+                      <p className="text-sm text-cream/55">{bot.desc}</p>
+                    </div>
+                    <span className="rounded-full bg-charcoal-800 px-3 py-1 text-xs font-semibold text-forest-light">
+                      Level {bot.level}
+                    </span>
+                  </button>
                 ))}
               </div>
             </div>
           </div>
-        </div>
+        </section>
+
+        <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="card p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="panel-label">Recent Games</p>
+                <h2 className="mt-2 text-2xl font-bold">Review your last results</h2>
+              </div>
+              <Link to={`/profile/${user.username}`} className="text-sm font-semibold text-forest-light hover:text-forest">
+                View all
+              </Link>
+            </div>
+
+            {recentGames.length === 0 ? (
+              <div className="mt-5 rounded-2xl border border-dashed border-charcoal-600 bg-charcoal-700/40 p-8 text-center text-cream/55">
+                No games yet. Your first match will show up here for review.
+              </div>
+            ) : (
+              <div className="mt-5 space-y-3">
+                {recentGames.map((game) => {
+                  const isWhite = game.whitePlayerId === user.id;
+                  const opponent = isWhite ? game.blackPlayer : game.whitePlayer;
+                  const myColor = isWhite ? 'white' : 'black';
+                  const result = game.result === 'draw' ? 'D' : game.result === myColor ? 'W' : 'L';
+                  const ratingChange = isWhite
+                    ? (game.whiteRatingAfter && game.whiteRatingBefore ? game.whiteRatingAfter - game.whiteRatingBefore : null)
+                    : (game.blackRatingAfter && game.blackRatingBefore ? game.blackRatingAfter - game.blackRatingBefore : null);
+
+                  return (
+                    <Link
+                      key={game.id}
+                      to={`/analysis/${game.id}`}
+                      className="flex items-center gap-4 rounded-2xl border border-charcoal-700 bg-charcoal-800/70 px-4 py-4 transition-colors hover:border-charcoal-500"
+                    >
+                      <div className={`flex h-12 w-12 items-center justify-center rounded-2xl font-bold ${
+                        result === 'W'
+                          ? 'bg-forest/15 text-forest-light'
+                          : result === 'L'
+                            ? 'bg-red-500/10 text-red-300'
+                            : 'bg-gold/15 text-gold'
+                      }`}>
+                        {result}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-base font-semibold">{opponent?.username ?? 'Opponent'}</p>
+                        <p className="mt-1 text-sm text-cream/55">{game.timeControl} • {game._count?.moves || 0} moves</p>
+                      </div>
+                      {ratingChange !== null && (
+                        <span className={`text-sm font-bold ${ratingChange >= 0 ? 'text-forest-light' : 'text-red-300'}`}>
+                          {ratingChange >= 0 ? '+' : ''}{ratingChange}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="card p-6">
+            <p className="panel-label">Explore</p>
+            <h2 className="mt-2 text-2xl font-bold">Keep the session moving</h2>
+            <div className="mt-5 space-y-3">
+              {[
+                { to: '/learn', title: 'Continue lessons', desc: 'Pick up openings, middlegames, and endgames.' },
+                { to: '/analysis', title: 'Analyze a game', desc: 'Use engine review to find missed ideas.' },
+                { to: '/leaderboard', title: 'Check leaderboard', desc: 'See where you stand this week.' },
+                { to: '/tournaments', title: 'Join a tournament', desc: 'Queue for structured competition.' },
+              ].map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="block rounded-2xl border border-charcoal-700 bg-charcoal-800/70 px-4 py-4 transition-colors hover:border-charcoal-500"
+                >
+                  <p className="font-semibold">{item.title}</p>
+                  <p className="mt-1 text-sm text-cream/55">{item.desc}</p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );

@@ -11,6 +11,9 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from?.pathname || '/dashboard';
+  const handleUnavailableProvider = (provider) => {
+    toast.error(`${provider} login is not configured yet. Use email and password.`);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -27,90 +30,82 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12">
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-gold/5 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-forest/5 rounded-full blur-3xl" />
-      </div>
-
+    <div className="flex min-h-screen items-center justify-center bg-charcoal px-4 py-12 text-cream">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md relative"
+        className="w-full max-w-[440px]"
       >
-        <div className="text-center mb-8">
-          <Link to="/" className="inline-flex items-center gap-2 mb-6">
-            <span className="text-3xl">♔</span>
-            <span className="font-display text-2xl font-bold text-gold">ChessMaster</span>
+        <div className="mb-6 text-center">
+          <Link to="/" className="inline-flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-forest text-lg font-bold text-cream">
+              N
+            </div>
+            <span className="text-2xl font-bold tracking-tight">ChessMaster</span>
           </Link>
-          <h1 className="font-display text-3xl font-bold">Welcome back</h1>
-          <p className="text-muted mt-2">Sign in to your account</p>
         </div>
 
-        <div className="card p-8">
-          <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="rounded-xl border border-charcoal-700 bg-charcoal-800 p-8">
+          <h1 className="text-center text-3xl font-bold">Log In</h1>
+          <p className="mt-2 text-center text-sm text-cream/55">Play chess, train tactics, and continue your progress.</p>
+
+          <div className="mt-6 space-y-3">
+            <button type="button" onClick={() => handleUnavailableProvider('Google')} className="flex w-full items-center justify-center rounded-lg bg-slate px-4 py-3 text-sm font-semibold text-cream hover:bg-slate-light">
+              Continue with Google
+            </button>
+            <button type="button" onClick={() => handleUnavailableProvider('Apple')} className="flex w-full items-center justify-center rounded-lg bg-slate px-4 py-3 text-sm font-semibold text-cream hover:bg-slate-light">
+              Continue with Apple
+            </button>
+            <button type="button" onClick={() => handleUnavailableProvider('Facebook')} className="flex w-full items-center justify-center rounded-lg bg-slate px-4 py-3 text-sm font-semibold text-cream hover:bg-slate-light">
+              Continue with Facebook
+            </button>
+          </div>
+
+          <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-[0.2em] text-cream/35">
+            <span className="h-px flex-1 bg-charcoal-700" />
+            Or
+            <span className="h-px flex-1 bg-charcoal-700" />
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-2">Email</label>
+              <label className="mb-2 block text-sm font-medium">Email</label>
               <input
                 type="email"
                 className="input"
                 placeholder="you@example.com"
                 value={form.email}
-                onChange={e => setForm(p => ({ ...p, email: e.target.value }))}
+                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
                 required
-                autoComplete="email"
               />
             </div>
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="mb-2 flex items-center justify-between">
                 <label className="block text-sm font-medium">Password</label>
-                <Link to="/forgot-password" className="text-xs text-gold hover:text-gold-400 transition-colors">
-                  Forgot password?
+                <Link to="/forgot-password" className="text-xs font-semibold text-forest-light hover:text-forest">
+                  Forgot?
                 </Link>
               </div>
               <input
                 type="password"
                 className="input"
-                placeholder="••••••••"
+                placeholder="Enter password"
                 value={form.password}
-                onChange={e => setForm(p => ({ ...p, password: e.target.value }))}
+                onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
                 required
-                autoComplete="current-password"
               />
             </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-primary w-full py-3 text-base"
-            >
-              {loading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  Signing in...
-                </span>
-              ) : 'Sign In'}
+            <button type="submit" disabled={loading} className="btn-primary w-full py-3 text-base">
+              {loading ? 'Signing in...' : 'Log In'}
             </button>
           </form>
 
-          <div className="mt-6 text-center">
-            <p className="text-sm text-muted">
-              Don't have an account?{' '}
-              <Link to="/register" className="text-gold hover:text-gold-400 transition-colors font-medium">
-                Create one free
-              </Link>
-            </p>
-          </div>
-
-          {/* Demo credentials */}
-          <div className="mt-4 p-3 bg-charcoal-700 rounded-lg text-xs text-muted">
-            <p className="font-medium text-cream/70 mb-1">Demo account:</p>
-            <p>Email: demo@chess.com</p>
-            <p>Password: password123</p>
-          </div>
+          <p className="mt-6 text-center text-sm text-cream/55">
+            New to ChessMaster?{' '}
+            <Link to="/register" className="font-semibold text-forest-light hover:text-forest">
+              Sign Up
+            </Link>
+          </p>
         </div>
       </motion.div>
     </div>

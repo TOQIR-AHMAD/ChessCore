@@ -46,13 +46,24 @@ export default function Analysis() {
     loadGame();
   }, [id]);
 
-  const loadAnalysis = async () => {
+  useEffect(() => {
+    if (!id) return;
+    loadAnalysis();
+  }, [id]);
+
+  const loadAnalysis = async (force = false) => {
     setAnalysisLoading(true);
     try {
-      const { data } = await api.get(`/games/${id}/analysis`);
+      const { data } = await api.get(`/games/${id}/analysis${force ? '?force=1' : ''}`);
       setAnalysis(data.analysis);
       setAccuracy(data.accuracy);
       if (data.opening) setOpening(data.opening);
+      setGame(prev => prev ? {
+        ...prev,
+        analysisEngine: data.analysisEngine,
+        analysisUpdatedAt: data.analysisUpdatedAt,
+        hasAnalysis: true,
+      } : prev);
     } catch {
       toast.error('Analysis failed');
     } finally {
@@ -118,11 +129,9 @@ export default function Analysis() {
         <div className="ml-auto flex gap-2">
           <button onClick={exportPGN} className="btn-secondary text-sm py-2">Export PGN</button>
           <button onClick={() => setBoardFlipped(f => !f)} className="btn-ghost text-sm py-2">Flip (f)</button>
-          {analysis.length === 0 && (
-            <button onClick={loadAnalysis} disabled={analysisLoading} className="btn-primary text-sm py-2">
-              {analysisLoading ? 'Analyzing...' : 'Analyze with Stockfish'}
-            </button>
-          )}
+          <button onClick={() => loadAnalysis(analysis.length > 0)} disabled={analysisLoading} className="btn-primary text-sm py-2">
+            {analysisLoading ? 'Analyzing...' : analysis.length > 0 ? 'Refresh Analysis' : 'Analyze with Stockfish'}
+          </button>
         </div>
       </div>
 
@@ -195,6 +204,21 @@ export default function Analysis() {
                   })}
                 </div>
               </div>
+            </div>
+          )}
+
+          {analysis.length > 0 && (
+            <div className="card p-4 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted">Engine</span>
+                <span className="font-medium">{game?.analysisEngine || 'Stockfish / cached review'}</span>
+              </div>
+              {game?.analysisUpdatedAt && (
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-muted">Updated</span>
+                  <span className="font-medium">{new Date(game.analysisUpdatedAt).toLocaleString()}</span>
+                </div>
+              )}
             </div>
           )}
 

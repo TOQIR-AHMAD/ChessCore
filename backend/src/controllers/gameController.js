@@ -1,6 +1,23 @@
 import prisma from '../utils/prisma.js';
 import stockfishService, { analyzeGameFallback } from '../services/stockfishService.js';
 import { detectOpening } from '../utils/ecoData.js';
+import bcrypt from 'bcryptjs';
+
+// Ensure a system BOT user exists for each bot level and return its id
+async function getOrCreateBotUser(level) {
+  const botEmail = `bot_level_${level}@system.chess`;
+  const existing = await prisma.user.findUnique({ where: { email: botEmail } });
+  if (existing) return existing.id;
+  const bot = await prisma.user.create({
+    data: {
+      username: `Bot_${['Beginner','Easy','Intermediate','Advanced','Expert','Master'][level - 1] || level}`,
+      email: botEmail,
+      passwordHash: await bcrypt.hash(Math.random().toString(36), 4),
+      rating: [400, 700, 1000, 1400, 1800, 2200][level - 1] || 1000,
+    },
+  });
+  return bot.id;
+}
 
 function parseCachedAnalysis(game) {
   if (!game.analysisCache) return null;
@@ -118,6 +135,49 @@ export const analyzeGame = async (req, res, next) => {
       analysisUpdatedAt: new Date().toISOString(),
       analysisEngine: stockfishService.isReady ? `stockfish-depth-${process.env.ANALYSIS_DEPTH || 16}` : 'fallback',
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /games/bot  — save a completed bot game so it can be analyzed
+export const saveBotGame = async (req, res, next) => {
+  try {
+    const { pgn, moves, result, resultReason, timeControl, playerColor, level } = req.body;
+    if (!pgn || !moves || !result) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    const userId = req.userId;
+    const botId  = await getOrCreateBotUser(level || 1);
+
+    const whitePlayerId = playerColor === 'black' ? botId : userId;
+    const blackPlayerId = playerColor === 'black' ? userId : botId;
+
+    const game = await prisma.game.create({
+      data: {
+        whitePlayerId,
+        blackPlayerId,
+        pgn,
+        result,
+        resultReason: resultReason || null,
+        timeControl: timeControl || '10+0',
+        gameType: 'bot',
+        rated: false,
+        endedAt: new Date(),
+        moves: {
+          create: moves.map((m, i) => ({
+            moveNumber: i + 1,
+            san: m.san,
+            uci: m.uci || null,
+            fen: m.fen,
+            timeTaken: m.timeTaken || null,
+          })),
+        },
+      },
+    });
+
+    res.json({ gameId: game.id });
   } catch (err) {
     next(err);
   }

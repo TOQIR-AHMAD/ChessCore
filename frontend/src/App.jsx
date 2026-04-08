@@ -13,6 +13,7 @@ import Play        from './pages/Play.jsx';
 import Game        from './pages/Game.jsx';
 import BotGame     from './pages/BotGame.jsx';
 import Analysis    from './pages/Analysis.jsx';
+import Games       from './pages/Games.jsx';
 import Puzzles     from './pages/Puzzles.jsx';
 import Learn       from './pages/Learn.jsx';
 import Profile     from './pages/Profile.jsx';
@@ -89,6 +90,7 @@ export default function App() {
           <Route path="/play"         element={<Play        />} />
           <Route path="/analysis/:id" element={<Analysis    />} />
           <Route path="/analysis"     element={<Analysis    />} />
+          <Route path="/games"        element={<Games       />} />
           <Route path="/puzzles"      element={<Puzzles     />} />
           <Route path="/learn"        element={<Learn       />} />
           <Route path="/friends"      element={<Friends     />} />

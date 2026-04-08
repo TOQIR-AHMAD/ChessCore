@@ -151,7 +151,7 @@ export const searchUsers = async (req, res, next) => {
     if (!q || q.length < 2) return res.json([]);
 
     const users = await prisma.user.findMany({
-      where: { username: { contains: q, mode: 'insensitive' } },
+      where: { username: { contains: q } },
       select: { id: true, username: true, avatar: true, rating: true, country: true },
       take: 10,
     });

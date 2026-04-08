@@ -250,7 +250,7 @@ export default function Dashboard() {
                 <p className="panel-label">Recent Games</p>
                 <h2 className="mt-2 text-2xl font-bold">Review your last results</h2>
               </div>
-              <Link to={`/profile/${user.username}`} className="text-sm font-semibold text-forest-light hover:text-forest">
+              <Link to="/games" className="text-sm font-semibold text-forest-light hover:text-forest">
                 View all
               </Link>
             </div>

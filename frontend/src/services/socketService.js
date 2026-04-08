@@ -53,7 +53,8 @@ export function initSocket(token) {
   if (!token) return null;
 
   if (!socket) {
-    socket = io('/', {
+    const socketUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001';
+    socket = io(socketUrl, {
       auth: { token },
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 5,

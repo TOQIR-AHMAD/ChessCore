@@ -78,7 +78,14 @@ export default function ChessBoard({
     if (!interactive || !onMove) return;
 
     if (selectedSquare) {
-      // Try to make move
+      // Clicked the same square — deselect
+      if (square === selectedSquare) {
+        setSelectedSquare(null);
+        setOptionSquares({});
+        return;
+      }
+
+      // Try to make a move from selected → clicked
       const gameCopy = new Chess(chess.fen());
       const move = gameCopy.move({ from: selectedSquare, to: square, promotion: 'q' });
       if (move) {
@@ -87,12 +94,24 @@ export default function ChessBoard({
         setOptionSquares({});
         return;
       }
+
+      // Move failed — check if clicked square has another friendly piece; if so, re-select it
+      const piece = chess.get(square);
+      if (piece && chess.turn() === piece.color) {
+        setSelectedSquare(square);
+        setOptionSquares(highlightMoves ? getMoveOptions(square) || {} : {});
+        return;
+      }
+
+      // Clicked empty square or enemy piece with no valid move — deselect
       setSelectedSquare(null);
       setOptionSquares({});
+      return;
     }
 
+    // Nothing selected yet — select if it's a friendly piece
     const piece = chess.get(square);
-    if (piece && (chess.turn() === piece.color)) {
+    if (piece && chess.turn() === piece.color) {
       setSelectedSquare(square);
       if (highlightMoves) {
         setOptionSquares(getMoveOptions(square) || {});

@@ -6,15 +6,16 @@ import { useNotificationStore } from '../../store/notificationStore.js';
 import ThemeToggle from '../ThemeToggle.jsx';
 
 const NAV = [
-  { to: '/dashboard', icon: HomeIcon, label: 'Home' },
-  { to: '/play', icon: PlayIcon, label: 'Play' },
-  { to: '/puzzles', icon: PuzzleIcon, label: 'Puzzles' },
-  { to: '/learn', icon: LearnIcon, label: 'Learn' },
-  { to: '/analysis', icon: AnalysisIcon, label: 'Analysis' },
-  { to: '/tournaments', icon: TrophyIcon, label: 'Tournaments' },
-  { to: '/leaderboard', icon: LeaderboardIcon, label: 'Leaderboard' },
-  { to: '/friends', icon: FriendsIcon, label: 'Friends' },
-  { to: '/messages', icon: MessageIcon, label: 'Messages' },
+  { to: '/dashboard',  icon: HomeIcon,        label: 'Home' },
+  { to: '/play',       icon: PlayIcon,        label: 'Play' },
+  { to: '/games',      icon: GamesIcon,       label: 'Games' },
+  { to: '/puzzles',    icon: PuzzleIcon,      label: 'Puzzles' },
+  { to: '/learn',      icon: LearnIcon,       label: 'Learn' },
+  { to: '/analysis',   icon: AnalysisIcon,    label: 'Analysis' },
+  { to: '/tournaments',icon: TrophyIcon,      label: 'Tournaments' },
+  { to: '/leaderboard',icon: LeaderboardIcon, label: 'Leaderboard' },
+  { to: '/friends',    icon: FriendsIcon,     label: 'Friends' },
+  { to: '/messages',   icon: MessageIcon,     label: 'Messages' },
 ];
 
 export default function AppShell({ children }) {
@@ -165,6 +166,9 @@ export default function AppShell({ children }) {
   );
 }
 
+function GamesIcon({ className }) {
+  return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 9 2 2 4-4" /></svg>;
+}
 function HomeIcon({ className }) {
   return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 11.5 12 4l9 7.5M5.5 10.5V20h13V10.5" /></svg>;
 }

@@ -13,6 +13,19 @@ import { useGame } from '../hooks/useGame.js';
 import { getSocket, initSocket } from '../services/socketService.js';
 import api from '../services/api.js';
 
+// ── Small inline icons ───────────────────────────────────────────────
+const Icon = {
+  Flag: (p) => (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M4 21V4M4 4h12l-2 4 2 4H4"/></svg>),
+  Handshake: (p) => (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M11 17l-4-4 4-4M13 7l4 4-4 4M3 12h18"/></svg>),
+  Flip: (p) => (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M3 12a9 9 0 019-9 9 9 0 016 2.3L21 8M21 12a9 9 0 01-9 9 9 9 0 01-6-2.3L3 16M21 3v5h-5M3 21v-5h5"/></svg>),
+  Back: (p) => (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M19 12H5M12 19l-7-7 7-7"/></svg>),
+  Chevron: { L: (p) => (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M15 18l-6-6 6-6"/></svg>),
+             R: (p) => (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M9 18l6-6-6-6"/></svg>),
+             LL: (p) => (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M18 18l-6-6 6-6M11 18l-6-6 6-6"/></svg>),
+             RR: (p) => (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M6 18l6-6-6-6M13 18l6-6-6-6"/></svg>) },
+  Send: (p) => (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>),
+};
+
 export default function Game() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -27,7 +40,7 @@ export default function Game() {
 
   const {
     game, chess, fen, moves, currentMoveIndex, clock, playerColor,
-    isSpectator, gameOver, isGameActive, initGame, applyMove, goToMove,
+    isSpectator, gameOver, isGameActive, initGame, goToMove,
   } = useGameStore();
 
   const { makeMove, resign, offerDraw, acceptDraw, declineDraw, drawOffer } = useGame(id);
@@ -44,18 +57,9 @@ export default function Game() {
         initGame(data, myColor, isSpec);
 
         socket.emit('join_game', { gameId: id });
-
-        if (!data.result && myColor) {
-          socket.emit('game_started', { gameId: id, timeControl: data.timeControl });
-        }
-
-        if (isSpec) {
-          socket.emit('spectate_game', { gameId: id });
-        }
-
-        // Join chat room
+        if (!data.result && myColor) socket.emit('game_started', { gameId: id, timeControl: data.timeControl });
+        if (isSpec) socket.emit('spectate_game', { gameId: id });
         socket.emit('join_room', { roomId: `game-${id}` });
-
         moveStartTime.current = Date.now();
       } catch {
         toast.error('Game not found');
@@ -66,18 +70,15 @@ export default function Game() {
     };
 
     loadGame();
-
-    const handleChatMessage = (msg) => {
-      setChatMessages(prev => [...prev, msg]);
-    };
-
+    const handleChatMessage = (msg) => setChatMessages((prev) => [...prev, msg]);
     socket.on('receive_message', handleChatMessage);
+
     return () => {
       socket.off('receive_message', handleChatMessage);
       socket.emit('leave_game', { gameId: id });
       socket.emit('leave_room', { roomId: `game-${id}` });
     };
-  }, [id, user, accessToken]);
+  }, [id, user, accessToken, initGame, navigate]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -92,16 +93,17 @@ export default function Game() {
 
   const sendChat = () => {
     if (!chatInput.trim()) return;
-    const socket = getSocket();
-    socket?.emit('send_message', { roomId: `game-${id}`, content: chatInput });
+    getSocket()?.emit('send_message', { roomId: `game-${id}`, content: chatInput });
     setChatInput('');
   };
 
   const handleKeyDown = useCallback((e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-    if (e.key === 'ArrowLeft') goToMove(Math.max(-1, currentMoveIndex - 1));
+    if (e.key === 'ArrowLeft')      goToMove(Math.max(-1, currentMoveIndex - 1));
     else if (e.key === 'ArrowRight') goToMove(Math.min(moves.length - 1, currentMoveIndex + 1));
-    else if (e.key === 'f') setBoardFlipped(f => !f);
+    else if (e.key === 'Home')       goToMove(-1);
+    else if (e.key === 'End')        goToMove(moves.length - 1);
+    else if (e.key.toLowerCase() === 'f') setBoardFlipped((v) => !v);
   }, [goToMove, currentMoveIndex, moves.length]);
 
   useEffect(() => {
@@ -111,55 +113,58 @@ export default function Game() {
 
   if (loading || !game) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="text-5xl animate-pulse">♔</div>
-          <p className="text-muted">Loading game...</p>
+      <div className="min-h-screen flex items-center justify-center bg-cc-bg">
+        <div className="text-center">
+          <div className="mx-auto h-12 w-12 rounded-cc bg-cc-accent/20 animate-pulse" />
+          <p className="mt-3 text-sm text-cc-mute">Loading game…</p>
         </div>
       </div>
     );
   }
 
-  const myColor = playerColor || 'white';
-  const orientation = boardFlipped ? (myColor === 'white' ? 'black' : 'white') : myColor;
-  const topPlayer = orientation === 'white' ? game.blackPlayer : game.whitePlayer;
+  const myColor      = playerColor || 'white';
+  const orientation  = boardFlipped ? (myColor === 'white' ? 'black' : 'white') : myColor;
+  const topPlayer    = orientation === 'white' ? game.blackPlayer : game.whitePlayer;
   const bottomPlayer = orientation === 'white' ? game.whitePlayer : game.blackPlayer;
-  const topColor = orientation === 'white' ? 'black' : 'white';
-  const bottomColor = orientation === 'white' ? 'white' : 'black';
-  const isWhiteTurn = chess?.turn() === 'w';
-  const isMyTurn = (isWhiteTurn && playerColor === 'white') || (!isWhiteTurn && playerColor === 'black');
+  const topColor     = orientation === 'white' ? 'black' : 'white';
+  const bottomColor  = orientation === 'white' ? 'white' : 'black';
+  const isWhiteTurn  = chess?.turn() === 'w';
+  const isMyTurn     = (isWhiteTurn && playerColor === 'white') || (!isWhiteTurn && playerColor === 'black');
+  const lastMove     = moves.length > 0 ? moves[moves.length - 1] : null;
 
-  const lastMove = moves.length > 0 ? moves[moves.length - 1] : null;
+  const myRatingChange = !gameOver?.eloChanges ? null
+    : (playerColor === 'white' ? gameOver.eloChanges.whiteChange : gameOver.eloChanges.blackChange);
 
   return (
-    <div className="min-h-screen bg-charcoal flex flex-col">
-      {/* Top bar */}
-      <div className="bg-charcoal-900 border-b border-charcoal-700 px-4 py-2 flex items-center justify-between">
-        <Link to="/dashboard" className="flex items-center gap-2 text-sm text-muted hover:text-cream transition-colors">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
-          Back
-        </Link>
-        <div className="flex items-center gap-3 text-xs text-muted">
-          <span className={`badge ${game.rated ? 'bg-gold/20 text-gold' : 'bg-charcoal-700 text-muted'}`}>
-            {game.rated ? 'Rated' : 'Casual'}
-          </span>
-          <span>{game.timeControl}</span>
-          {isSpectator && <span className="badge bg-charcoal-700">Spectating</span>}
+    <div className="min-h-screen bg-cc-bg text-cc-ink">
+      {/* ── Top bar ─────────────────────────────────────────────────── */}
+      <header className="border-b border-cc-border bg-cc-surface">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2.5">
+          <button onClick={() => navigate(-1)} className="btn-ghost text-sm">
+            <Icon.Back className="w-4 h-4" /> Back
+          </button>
+          <div className="flex items-center gap-2 text-xs">
+            <span className={`badge ${game.rated ? 'bg-cc-accent/15 text-cc-accent' : 'bg-cc-surface2 text-cc-mute'}`}>
+              {game.rated ? 'Rated' : 'Casual'}
+            </span>
+            <span className="font-semibold text-cc-ink">{game.timeControl}</span>
+            {isSpectator && <span className="badge bg-cc-surface2 text-cc-mute">Spectating</span>}
+          </div>
+          <button onClick={() => setBoardFlipped((v) => !v)} className="btn-ghost text-sm" title="Flip board (F)">
+            <Icon.Flip className="w-4 h-4" /> Flip
+          </button>
         </div>
-        <button onClick={() => setBoardFlipped(f => !f)} className="btn-ghost text-xs px-2 py-1">
-          Flip Board (f)
-        </button>
-      </div>
+      </header>
 
-      <div className="flex-1 flex flex-col xl:flex-row gap-4 p-4 max-w-[1400px] mx-auto w-full">
-        {/* Board area */}
-        <div className="flex-1 flex flex-col items-center">
-          {/* Top player */}
-          <div className="w-full max-w-[560px] flex items-center justify-between mb-2 px-1">
-            <PlayerCard user={topPlayer} color={topColor} compact />
-            {fen && <CapturedPieces fen={fen} color={topColor} />}
+      <div className="mx-auto grid w-full max-w-[1400px] gap-4 px-3 py-4 lg:grid-cols-[1fr_360px]">
+        {/* ── Board column ──────────────────────────────────────────── */}
+        <section className="flex flex-col items-center">
+          {/* Top player row */}
+          <div className="mb-1.5 flex w-full max-w-[640px] items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-3 min-w-0">
+              <PlayerCard user={topPlayer} color={topColor} compact />
+              {fen && <CapturedPieces fen={fen} color={topColor} />}
+            </div>
             <Clock
               timeMs={topColor === 'white' ? clock.white : clock.black}
               isActive={!gameOver && (topColor === 'white' ? isWhiteTurn : !isWhiteTurn)}
@@ -167,8 +172,8 @@ export default function Game() {
             />
           </div>
 
-          {/* Chess board */}
-          <div className="w-full max-w-[560px]">
+          {/* Board */}
+          <div className="w-full max-w-[640px] overflow-hidden rounded-cc shadow-[0_10px_30px_rgba(0,0,0,0.35)] ring-1 ring-black/40">
             {fen && (
               <ChessBoard
                 fen={currentMoveIndex === moves.length - 1 ? fen : undefined}
@@ -176,168 +181,168 @@ export default function Game() {
                 interactive={isMyTurn && isGameActive && !isSpectator}
                 onMove={handleMove}
                 lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
-                theme={localStorage.getItem('chess-theme') || 'classic'}
+                theme="classic"
               />
             )}
           </div>
 
-          {/* Bottom player */}
-          <div className="w-full max-w-[560px] flex items-center justify-between mt-2 px-1">
-            <PlayerCard user={bottomPlayer} color={bottomColor} compact />
-            {fen && <CapturedPieces fen={fen} color={bottomColor} />}
+          {/* Bottom player row */}
+          <div className="mt-1.5 flex w-full max-w-[640px] items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-3 min-w-0">
+              <PlayerCard user={bottomPlayer} color={bottomColor} compact />
+              {fen && <CapturedPieces fen={fen} color={bottomColor} />}
+            </div>
             <Clock
               timeMs={bottomColor === 'white' ? clock.white : clock.black}
               isActive={!gameOver && (bottomColor === 'white' ? isWhiteTurn : !isWhiteTurn)}
               color={bottomColor}
             />
           </div>
-        </div>
+        </section>
 
-        {/* Side panel */}
-        <div className="xl:w-80 flex flex-col gap-4">
-          {/* Game over overlay */}
+        {/* ── Side panel ────────────────────────────────────────────── */}
+        <aside className="flex flex-col gap-3">
+          {/* Game over card */}
           <AnimatePresence>
             {gameOver && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="card p-6 text-center border-gold/40"
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-cc bg-cc-surface border border-cc-border overflow-hidden"
               >
-                <div className="text-4xl mb-2">
-                  {gameOver.result === playerColor ? '🏆' : gameOver.result === 'draw' ? '🤝' : '💀'}
+                <div className="bg-gradient-to-b from-cc-accent/15 to-transparent px-5 pt-5 pb-4 text-center">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-cc-mute">Game Over</p>
+                  <h2 className="mt-1 text-2xl font-bold">
+                    {gameOver.result === 'draw'
+                      ? 'Draw'
+                      : gameOver.result === playerColor ? 'You Won!' : 'You Lost'}
+                  </h2>
+                  <p className="text-sm capitalize text-cc-mute">by {gameOver.reason}</p>
+                  {myRatingChange != null && (
+                    <p className={`mt-2 text-base font-bold tabnum ${myRatingChange >= 0 ? 'text-cc-accent' : 'text-cc-danger'}`}>
+                      {myRatingChange >= 0 ? '+' : ''}{myRatingChange} rating
+                    </p>
+                  )}
                 </div>
-                <h3 className="font-display text-xl font-bold">
-                  {gameOver.result === 'draw' ? 'Draw!' : gameOver.result === playerColor ? 'You Win!' : 'You Lose!'}
-                </h3>
-                <p className="text-muted text-sm capitalize mt-1">{gameOver.reason}</p>
-                {gameOver.eloChanges && (
-                  <p className={`font-semibold mt-2 ${
-                    (playerColor === 'white' ? gameOver.eloChanges.whiteChange : gameOver.eloChanges.blackChange) >= 0
-                      ? 'text-green-400' : 'text-red-400'
-                  }`}>
-                    {(playerColor === 'white' ? gameOver.eloChanges.whiteChange : gameOver.eloChanges.blackChange) >= 0 ? '+' : ''}
-                    {playerColor === 'white' ? gameOver.eloChanges.whiteChange : gameOver.eloChanges.blackChange} rating
-                  </p>
-                )}
-                <div className="flex gap-2 mt-4">
-                  <Link to={`/analysis/${id}`} className="btn-primary flex-1 text-sm py-2">Analysis</Link>
-                  <Link to="/play" className="btn-secondary flex-1 text-sm py-2">New Game</Link>
+                <div className="grid grid-cols-3 gap-2 p-3">
+                  <Link to={`/analysis/${id}`} className="btn-secondary py-2 text-xs">Review</Link>
+                  <Link to="/play" className="btn-secondary py-2 text-xs">New Game</Link>
+                  <Link to="/play" className="btn-primary py-2 text-xs">Rematch</Link>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Draw offer */}
+          {/* Draw offer banner */}
           <AnimatePresence>
             {drawOffer && (
               <motion.div
-                initial={{ opacity: 0, y: -10 }}
+                initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="card p-4 border-yellow-500/40 bg-yellow-500/5"
+                className="rounded-cc border border-cc-warn/40 bg-cc-warn/10 p-3"
               >
-                <p className="text-sm font-medium mb-3">🤝 Opponent offers a draw</p>
-                <div className="flex gap-2">
-                  <button onClick={acceptDraw} className="btn-primary flex-1 py-2 text-sm">Accept</button>
-                  <button onClick={declineDraw} className="btn-secondary flex-1 py-2 text-sm">Decline</button>
+                <p className="text-sm font-semibold mb-2">Opponent offers a draw</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={acceptDraw}  className="btn-primary py-2 text-xs">Accept</button>
+                  <button onClick={declineDraw} className="btn-secondary py-2 text-xs">Decline</button>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Move list */}
-          <div className="card flex-1 flex flex-col min-h-48">
-            <div className="px-4 py-3 border-b border-charcoal-700 flex items-center justify-between">
-              <h3 className="font-semibold text-sm">Moves</h3>
-              <div className="flex gap-1">
-                {[
-                  { icon: '⏮', action: () => goToMove(-1) },
-                  { icon: '◀', action: () => goToMove(Math.max(-1, currentMoveIndex - 1)) },
-                  { icon: '▶', action: () => goToMove(Math.min(moves.length - 1, currentMoveIndex + 1)) },
-                  { icon: '⏭', action: () => goToMove(moves.length - 1) },
-                ].map(({ icon, action }) => (
-                  <button key={icon} onClick={action} className="btn-ghost px-2 py-1 text-xs">{icon}</button>
-                ))}
+          {/* Move list + opening header + nav */}
+          <div className="card flex flex-col flex-1 min-h-[260px]">
+            {game.opening && (
+              <div className="px-3 py-2 border-b border-cc-border">
+                <p className="text-xs text-cc-mute">Opening</p>
+                <p className="text-sm font-semibold truncate">
+                  {game.opening.name} <span className="text-cc-mute">({game.opening.eco})</span>
+                </p>
+              </div>
+            )}
+            <div className="flex items-center justify-between border-b border-cc-border px-2 py-1.5">
+              <p className="px-1 text-xs font-semibold uppercase tracking-wider text-cc-mute">Moves</p>
+              <div className="flex gap-0.5">
+                <button onClick={() => goToMove(-1)} className="btn-ghost p-1.5" title="Start (Home)"><Icon.Chevron.LL className="w-4 h-4"/></button>
+                <button onClick={() => goToMove(Math.max(-1, currentMoveIndex - 1))} className="btn-ghost p-1.5" title="Prev (←)"><Icon.Chevron.L className="w-4 h-4"/></button>
+                <button onClick={() => goToMove(Math.min(moves.length - 1, currentMoveIndex + 1))} className="btn-ghost p-1.5" title="Next (→)"><Icon.Chevron.R className="w-4 h-4"/></button>
+                <button onClick={() => goToMove(moves.length - 1)} className="btn-ghost p-1.5" title="End (End)"><Icon.Chevron.RR className="w-4 h-4"/></button>
               </div>
             </div>
-            <div className="flex-1 overflow-hidden p-3">
-              <MoveList
-                moves={moves}
-                currentIndex={currentMoveIndex}
-                onMoveClick={goToMove}
-                className="h-full"
-              />
+            <div className="flex-1 overflow-hidden p-1.5">
+              <MoveList moves={moves} currentIndex={currentMoveIndex} onMoveClick={goToMove} className="h-full" />
             </div>
           </div>
 
-          {/* Game controls */}
+          {/* Action row */}
           {isGameActive && !isSpectator && (
-            <div className="flex gap-2">
-              <button onClick={offerDraw} className="btn-secondary flex-1 text-sm py-2">½ Draw</button>
-              <button onClick={() => setShowResignModal(true)} className="btn-secondary flex-1 text-sm py-2 text-red-400 hover:bg-red-500/10">Resign</button>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={offerDraw} className="btn-secondary py-2.5 text-sm">
+                <Icon.Handshake className="w-4 h-4" /> Draw
+              </button>
+              <button onClick={() => setShowResignModal(true)} className="btn-danger py-2.5 text-sm">
+                <Icon.Flag className="w-4 h-4" /> Resign
+              </button>
             </div>
           )}
 
           {/* Chat */}
           <div className="card flex flex-col h-48">
-            <div className="px-3 py-2 border-b border-charcoal-700">
-              <h3 className="font-semibold text-xs text-muted uppercase tracking-wide">Game Chat</h3>
+            <div className="border-b border-cc-border px-3 py-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-cc-mute">Chat</p>
             </div>
-            <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
-              {chatMessages.map(msg => (
-                <div key={msg.id} className="text-xs">
-                  <span className={`font-medium ${msg.sender?.id === user?.id ? 'text-gold' : 'text-cream'}`}>
-                    {msg.sender?.username}:
-                  </span>{' '}
-                  <span className="text-cream/80">{msg.content}</span>
+            <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1.5">
+              {chatMessages.length === 0 && (
+                <p className="text-xs text-cc-mute">Say hi — be respectful.</p>
+              )}
+              {chatMessages.map((msg) => (
+                <div key={msg.id} className="text-xs leading-snug">
+                  <span className={`font-semibold ${msg.sender?.id === user?.id ? 'text-cc-accent' : 'text-cc-ink'}`}>
+                    {msg.sender?.username}
+                  </span>
+                  <span className="ml-1.5 text-cc-ink/80">{msg.content}</span>
                 </div>
               ))}
               <div ref={chatEndRef} />
             </div>
-            <div className="p-2 border-t border-charcoal-700">
-              <div className="flex gap-2">
+            <div className="border-t border-cc-border p-2">
+              <div className="flex gap-1.5">
                 <input
                   type="text"
                   className="input text-xs py-1.5 flex-1"
-                  placeholder="Type a message..."
+                  placeholder="Type a message…"
                   value={chatInput}
-                  onChange={e => setChatInput(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && sendChat()}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && sendChat()}
                   maxLength={200}
                 />
-                <button onClick={sendChat} className="btn-primary px-3 py-1.5 text-xs">Send</button>
+                <button onClick={sendChat} className="btn-primary px-3 py-1.5 text-xs">
+                  <Icon.Send className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
 
-      {/* Resign confirmation modal */}
+      {/* Resign modal */}
       <AnimatePresence>
         {showResignModal && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
             onClick={() => setShowResignModal(false)}
           >
             <motion.div
-              initial={{ scale: 0.9 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.9 }}
-              className="card p-6 max-w-sm w-full"
-              onClick={e => e.stopPropagation()}
+              initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}
+              className="card w-full max-w-sm p-5"
+              onClick={(e) => e.stopPropagation()}
             >
-              <h3 className="font-display text-xl font-bold mb-2">Resign?</h3>
-              <p className="text-muted text-sm mb-4">Are you sure you want to resign this game?</p>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => { resign(); setShowResignModal(false); }}
-                  className="btn-secondary flex-1 text-red-400 hover:bg-red-500/10"
-                >
-                  Resign
-                </button>
-                <button onClick={() => setShowResignModal(false)} className="btn-primary flex-1">Cancel</button>
+              <h3 className="text-lg font-bold">Resign this game?</h3>
+              <p className="mt-1 text-sm text-cc-mute">Your opponent will win and your rating will drop.</p>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button onClick={() => setShowResignModal(false)} className="btn-secondary py-2 text-sm">Keep playing</button>
+                <button onClick={() => { resign(); setShowResignModal(false); }} className="btn-danger py-2 text-sm">Resign</button>
               </div>
             </motion.div>
           </motion.div>

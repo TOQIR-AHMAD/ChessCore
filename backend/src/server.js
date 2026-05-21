@@ -17,6 +17,7 @@ import leaderboardRoutes from './routes/leaderboard.js';
 import tournamentRoutes from './routes/tournaments.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { setupSocketHandlers } from './socket/index.js';
+import stockfishService from './services/stockfishService.js';
 
 const app = express();
 const httpServer = createServer(app);
@@ -57,7 +58,31 @@ app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/tournaments', tournamentRoutes);
 
 // Health check
-app.get('/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
+app.get('/health', (_req, res) => res.json({
+  status: 'ok',
+  timestamp: new Date().toISOString(),
+  engine: { available: stockfishService.isEngineAvailable() },
+}));
+
+// Engine-specific health endpoint — useful for debugging when analysis looks wrong
+app.get('/api/health/engine', async (_req, res) => {
+  const available = stockfishService.isEngineAvailable();
+  if (!available) return res.json({ available: false });
+  try {
+    // Run a tiny probe (depth 5) on the starting position
+    const probe = await Promise.race([
+      stockfishService.analyzePosition('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 5),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('probe timeout')), 5000)),
+    ]);
+    res.json({
+      available: true,
+      probeBestMove: probe.bestMoveUci,
+      probeCpWhite:  probe.cpWhite,
+    });
+  } catch (err) {
+    res.json({ available, error: err.message });
+  }
+});
 
 // Error handler
 app.use(errorHandler);

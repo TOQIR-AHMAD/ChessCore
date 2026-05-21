@@ -2,141 +2,179 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Palette as CSS variables (also defined in tailwind.config.js) ── */
+:root {
+  --cc-bg:        #312e2b;
+  --cc-surface:   #272522;
+  --cc-surface2:  #3a3633;
+  --cc-border:    #454340;
+  --cc-mute:      #7c7977;
+  --cc-ink:       #e9e9e7;
+  --cc-accent:    #81b64c;
+  --cc-accent-dk: #5d8a32;
+  --cc-accent-lt: #a3c869;
+  --cc-danger:    #fa412d;
+  --cc-warn:      #f7c245;
+  --cc-info:      #5fa3d9;
+}
+
 @layer base {
-  * {
-    box-sizing: border-box;
-  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
 
   body {
-    @apply bg-charcoal text-cream font-body antialiased;
-    background-image: url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.02'%3E%3Crect width='20' height='20'/%3E%3Crect x='20' y='20' width='20' height='20'/%3E%3C/g%3E%3C/svg%3E");
+    background-color: var(--cc-bg);
+    color: var(--cc-ink);
+    font-family: "Segoe UI", system-ui, Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
-  h1, h2, h3 {
-    @apply font-display;
+  h1, h2, h3, h4 {
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  ::-webkit-scrollbar-track {
-    @apply bg-charcoal-800;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    @apply bg-charcoal-500 rounded-full;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    @apply bg-gold;
-  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--cc-surface2); border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--cc-border); }
 }
 
 @layer components {
+  /* ── Buttons ──────────────────────────────────────────────────── */
   .btn-primary {
-    @apply bg-gold text-charcoal font-semibold px-6 py-2.5 rounded-lg hover:bg-gold-400 active:bg-gold-600 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: var(--cc-accent);
+    color: white;
+    font-weight: 600;
+    padding: 0.5rem 1.1rem;
+    border-radius: 6px;
+    box-shadow: 0 2px 0 0 var(--cc-accent-dk);
+    transition: background-color 0.15s, transform 0.05s, box-shadow 0.05s;
   }
+  .btn-primary:hover { background-color: var(--cc-accent-lt); }
+  .btn-primary:active { transform: translateY(1px); box-shadow: none; }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
   .btn-secondary {
-    @apply bg-charcoal-700 text-cream border border-charcoal-500 font-semibold px-6 py-2.5 rounded-lg hover:bg-charcoal-600 hover:border-gold transition-all duration-200 disabled:opacity-50;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: var(--cc-surface2);
+    color: var(--cc-ink);
+    border: 1px solid var(--cc-border);
+    font-weight: 600;
+    padding: 0.5rem 1.1rem;
+    border-radius: 6px;
+    transition: background-color 0.15s;
   }
+  .btn-secondary:hover { background-color: var(--cc-border); }
+  .btn-secondary:disabled { opacity: 0.5; }
 
   .btn-ghost {
-    @apply text-cream/70 hover:text-cream hover:bg-charcoal-700 px-4 py-2 rounded-lg transition-all duration-200;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    color: rgba(233, 233, 231, 0.7);
+    padding: 0.4rem 0.75rem;
+    border-radius: 6px;
+    transition: background-color 0.15s, color 0.15s;
+  }
+  .btn-ghost:hover { color: var(--cc-ink); background-color: var(--cc-surface2); }
+
+  .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: rgba(250, 65, 45, 0.15);
+    color: var(--cc-danger);
+    border: 1px solid rgba(250, 65, 45, 0.3);
+    font-weight: 600;
+    padding: 0.5rem 1.1rem;
+    border-radius: 6px;
+    transition: background-color 0.15s;
+  }
+  .btn-danger:hover { background-color: rgba(250, 65, 45, 0.25); }
+
+  /* ── Surfaces ────────────────────────────────────────────────── */
+  .card,
+  .chesscom-panel {
+    background-color: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 6px;
   }
 
-  .card {
-    @apply bg-charcoal-800 border border-charcoal-700 rounded-xl;
-  }
-
+  /* ── Inputs ──────────────────────────────────────────────────── */
   .input {
-    @apply bg-charcoal-700 border border-charcoal-600 text-cream rounded-lg px-4 py-2.5 w-full placeholder:text-cream/40 focus:outline-none focus:ring-2 focus:ring-gold/50 focus:border-gold transition-all duration-200;
+    background-color: var(--cc-surface2);
+    border: 1px solid var(--cc-border);
+    color: var(--cc-ink);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    width: 100%;
+    transition: border-color 0.15s;
   }
+  .input::placeholder { color: var(--cc-mute); }
+  .input:focus { outline: none; border-color: var(--cc-accent); }
 
+  /* ── Misc ────────────────────────────────────────────────────── */
   .badge {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
   }
-
   .nav-link {
-    @apply text-cream/70 hover:text-cream hover:bg-charcoal-700 px-3 py-2 rounded-lg transition-all duration-200 flex items-center gap-2;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: rgba(233, 233, 231, 0.7);
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    transition: background-color 0.15s, color 0.15s;
   }
-
-  .nav-link.active {
-    @apply text-gold bg-gold/10;
-  }
-
-  .glass {
-    @apply bg-white/5 backdrop-blur-sm border border-white/10;
-  }
-
-  .section-title {
-    @apply font-display text-2xl font-bold text-cream;
-  }
-
-  .text-muted {
-    @apply text-cream/60;
-  }
-
-  .glow-gold {
-    box-shadow: 0 0 20px rgba(201, 162, 39, 0.4);
-  }
-
-  /* Chess board theme overrides */
-  .board-theme-classic .piece-square-light {
-    background-color: #f0d9b5;
-  }
-  .board-theme-classic .piece-square-dark {
-    background-color: #b58863;
-  }
-
-  /* Rating change animation */
-  .rating-up {
-    @apply text-green-400;
-    animation: fadeInUp 0.5s ease-out;
-  }
-  .rating-down {
-    @apply text-red-400;
-    animation: fadeInUp 0.5s ease-out;
-  }
+  .nav-link:hover { color: var(--cc-ink); background-color: var(--cc-surface2); }
+  .nav-link.active { color: var(--cc-accent); background-color: rgba(129, 182, 76, 0.1); }
+  .text-muted { color: var(--cc-mute); }
+  .section-title { font-size: 1.5rem; font-weight: 600; color: var(--cc-ink); }
 
   /* Move classification colors */
-  .move-brilliant { @apply text-cyan-400; }
-  .move-great { @apply text-blue-400; }
-  .move-best { @apply text-green-400; }
-  .move-normal { @apply text-cream; }
-  .move-inaccuracy { @apply text-yellow-400; }
-  .move-mistake { @apply text-orange-400; }
-  .move-blunder { @apply text-red-400; }
+  .move-brilliant  { color: #22d3ee; }
+  .move-great      { color: #60a5fa; }
+  .move-best       { color: var(--cc-accent); }
+  .move-good       { color: var(--cc-ink); }
+  .move-normal     { color: var(--cc-ink); }
+  .move-inaccuracy { color: var(--cc-warn); }
+  .move-mistake    { color: #fb923c; }
+  .move-blunder    { color: var(--cc-danger); }
 }
 
 @layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
+  .text-balance { text-wrap: balance; }
+  .tabnum       { font-variant-numeric: tabular-nums; }
+}
 
-  .animate-count {
-    animation: countUp 0.8s ease-out;
-  }
+/* Check pulse */
+.piece-in-check {
+  animation: checkPulse 0.6s ease-in-out infinite alternate;
+}
+@keyframes checkPulse {
+  from { filter: drop-shadow(0 0 4px rgba(250, 65, 45, 0.6)); }
+  to   { filter: drop-shadow(0 0 12px rgba(250, 65, 45, 1)); }
 }
 
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-
-@keyframes countUp {
-  from { transform: scale(0.5); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
-}
-
-/* Chess piece pulse on check */
-.piece-in-check {
-  animation: checkPulse 0.5s ease-in-out infinite alternate;
-}
-
-@keyframes checkPulse {
-  from { filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.8)); }
-  to { filter: drop-shadow(0 0 15px rgba(239, 68, 68, 1)); }
-}
+.rating-up   { color: var(--cc-accent); animation: fadeInUp 0.5s ease-out; }
+.rating-down { color: var(--cc-danger); animation: fadeInUp 0.5s ease-out; }

@@ -13,6 +13,7 @@ import Play        from './pages/Play.jsx';
 import Game        from './pages/Game.jsx';
 import BotGame     from './pages/BotGame.jsx';
 import Analysis    from './pages/Analysis.jsx';
+import Games       from './pages/Games.jsx';
 import Puzzles     from './pages/Puzzles.jsx';
 import Learn       from './pages/Learn.jsx';
 import Profile     from './pages/Profile.jsx';
@@ -58,8 +59,9 @@ export default function App() {
       <Toaster
         position="top-right"
         toastOptions={{
-          style: { background: '#16163d', color: '#f5f0e8', border: '1px solid rgba(201,162,39,0.3)' },
-          success: { iconTheme: { primary: '#c9a227', secondary: '#1a1a2e' } },
+          style: { background: '#272522', color: '#e9e9e7', border: '1px solid #454340' },
+          success: { iconTheme: { primary: '#81b64c', secondary: '#272522' } },
+          error:   { iconTheme: { primary: '#fa412d', secondary: '#272522' } },
         }}
       />
 
@@ -85,6 +87,7 @@ export default function App() {
           <Route path="/play"         element={<Play        />} />
           <Route path="/analysis/:id" element={<Analysis    />} />
           <Route path="/analysis"     element={<Analysis    />} />
+          <Route path="/games"        element={<Games       />} />
           <Route path="/puzzles"      element={<Puzzles     />} />
           <Route path="/learn"        element={<Learn       />} />
           <Route path="/friends"      element={<Friends     />} />

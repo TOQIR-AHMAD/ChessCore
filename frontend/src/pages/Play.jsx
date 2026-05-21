@@ -1,74 +1,153 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
+import { Chessboard } from 'react-chessboard';
 import { getSocket } from '../services/socketService.js';
 import { useAuthStore } from '../store/authStore.js';
+import { useConnectionStore } from '../store/connectionStore.js';
 import api from '../services/api.js';
 
-const TIME_CONTROLS = [
-  { category: 'Bullet',    controls: [{ label: '1+0', icon: '⚡' }, { label: '2+1', icon: '⚡' }] },
-  { category: 'Blitz',     controls: [{ label: '3+0', icon: '🔥' }, { label: '3+2', icon: '🔥' }, { label: '5+0', icon: '🔥' }, { label: '5+3', icon: '🔥' }] },
-  { category: 'Rapid',     controls: [{ label: '10+0', icon: '⏱️' }, { label: '10+5', icon: '⏱️' }, { label: '15+10', icon: '⏱️' }] },
-  { category: 'Classical', controls: [{ label: '30+0', icon: '📚' }, { label: '30+20', icon: '📚' }] },
+// ── chess.com-style icons ────────────────────────────────────────
+const IconKnightHeader = () => (
+  <svg viewBox="0 0 32 32" width="36" height="36" aria-hidden="true">
+    <path fill="#e9e9e7" d="M11 4c0-1 .8-2 2-2s2 1 2 2v1l2-1 2 2-2 1c2 1 4 4 4 7l1 5-2 1H8l-2-1 1-5c0-3 2-6 4-7L9 6l2-2 2 1V4z"/>
+    <path fill="#e9e9e7" d="M9 22h14l1 4H8z"/>
+  </svg>
+);
+const IconLightning = () => (
+  <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
+    <path fill="#f7c245" d="M18 2 6 18h7l-3 12 12-16h-7l3-12z"/>
+  </svg>
+);
+const IconBot = () => (
+  <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
+    <rect x="6" y="10" width="20" height="16" rx="3" fill="#5fa3d9"/>
+    <circle cx="12" cy="17" r="2" fill="#1f1d1b"/>
+    <circle cx="20" cy="17" r="2" fill="#1f1d1b"/>
+    <rect x="13" y="21" width="6" height="2" rx="1" fill="#1f1d1b"/>
+    <rect x="15" y="4" width="2" height="5" fill="#5fa3d9"/>
+    <circle cx="16" cy="4" r="1.5" fill="#fa412d"/>
+  </svg>
+);
+const IconCoach = () => (
+  <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
+    <circle cx="16" cy="12" r="6" fill="#c08457"/>
+    <path fill="#6b3f1f" d="M10 9c1-3 4-5 7-4 2 0 4 2 5 4-1 0-2-1-4-1-2 0-3 1-5 1z"/>
+    <circle cx="13.5" cy="13" r="0.9" fill="#1f1d1b"/>
+    <circle cx="18.5" cy="13" r="0.9" fill="#1f1d1b"/>
+    <path stroke="#1f1d1b" strokeWidth="1.2" strokeLinecap="round" d="M14 17c1 1 3 1 4 0" fill="none"/>
+    <path fill="#5fa3d9" d="M6 30c2-6 6-8 10-8s8 2 10 8z"/>
+  </svg>
+);
+const IconHandshake = () => (
+  <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
+    <path fill="#c08457" d="M4 14l4-6 6 2 4-2 6 2 4 6-4 8-4-2-6 4-6-4-4 2z"/>
+    <path stroke="#6b3f1f" strokeWidth="1.5" fill="none" d="M9 16l4 3M13 13l5 4M17 13l5 4"/>
+  </svg>
+);
+const IconMedal = () => (
+  <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
+    <path fill="#5fa3d9" d="M9 2h4l3 8h-4z"/>
+    <path fill="#5fa3d9" d="M23 2h-4l-3 8h4z"/>
+    <circle cx="16" cy="20" r="9" fill="#f7c245"/>
+    <circle cx="16" cy="20" r="6" fill="#e8b82a"/>
+    <text x="16" y="24" textAnchor="middle" fontSize="9" fontWeight="bold" fill="#1f1d1b">1</text>
+  </svg>
+);
+const IconDice = () => (
+  <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
+    <path fill="#81b64c" d="M5 9l11-6 11 6v14l-11 6L5 23z"/>
+    <path fill="#a3c869" d="M16 3l11 6-11 6L5 9z"/>
+    <path fill="#5d8a32" d="M5 9v14l11 6V15z"/>
+    <circle cx="10" cy="14" r="1.5" fill="white"/>
+    <circle cx="14" cy="20" r="1.5" fill="white"/>
+    <circle cx="10" cy="22" r="1.5" fill="white"/>
+    <circle cx="20" cy="11" r="1.5" fill="white" opacity="0.9"/>
+  </svg>
+);
+const IconBack = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+);
+const IconChevron = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+);
+const IconHistory = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#f7c245" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2"/></svg>
+);
+const IconBoard = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1" fill="#779952"/><rect x="3" y="3" width="6" height="6" fill="#eeeed2"/><rect x="15" y="3" width="6" height="6" fill="#eeeed2"/><rect x="9" y="9" width="6" height="6" fill="#eeeed2"/><rect x="3" y="15" width="6" height="6" fill="#eeeed2"/><rect x="15" y="15" width="6" height="6" fill="#eeeed2"/></svg>
+);
+
+// Menu entry — each row in the right panel
+function MenuRow({ icon, title, subtitle, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full flex items-center gap-4 px-4 py-3 rounded-md text-left transition-colors"
+      style={{ backgroundColor: '#3a3633', border: '1px solid var(--cc-border)' }}
+      onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#454340'}
+      onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#3a3633'}
+    >
+      <span className="shrink-0">{icon}</span>
+      <span className="flex-1">
+        <span className="block text-base font-bold" style={{ color: 'var(--cc-ink)' }}>{title}</span>
+        <span className="block text-xs mt-0.5" style={{ color: 'var(--cc-mute)' }}>{subtitle}</span>
+      </span>
+    </button>
+  );
+}
+
+const TIME_BUCKETS = [
+  { label: 'Bullet',    items: ['1+0', '2+1']                  },
+  { label: 'Blitz',     items: ['3+0', '3+2', '5+0', '5+3']    },
+  { label: 'Rapid',     items: ['10+0', '10+5', '15+10']       },
+  { label: 'Classical', items: ['30+0', '30+20']               },
 ];
 
-const COMPUTER_LEVELS = [
-  { level: 1, name: 'Beginner',     desc: '~400',  color: 'text-green-400'  },
-  { level: 2, name: 'Easy',         desc: '~700',  color: 'text-green-400'  },
-  { level: 3, name: 'Intermediate', desc: '~1000', color: 'text-yellow-400' },
-  { level: 4, name: 'Advanced',     desc: '~1400', color: 'text-orange-400' },
-  { level: 5, name: 'Expert',       desc: '~1800', color: 'text-red-400'    },
-  { level: 6, name: 'Master',       desc: '~2200', color: 'text-purple-400' },
+const BOT_LEVELS = [
+  { level: 1, name: 'Beginner',     elo: 400  },
+  { level: 2, name: 'Easy',         elo: 700  },
+  { level: 3, name: 'Intermediate', elo: 1000 },
+  { level: 4, name: 'Advanced',     elo: 1400 },
+  { level: 5, name: 'Expert',       elo: 1800 },
+  { level: 6, name: 'Master',       elo: 2200 },
 ];
 
 export default function Play() {
   const location = useLocation();
-  const [tab, setTab] = useState(location.state?.tab || 'computer');
-  const [selectedTC, setSelectedTC] = useState('10+0');
+  const navigate = useNavigate();
+  const { user } = useAuthStore();
+  const connection = useConnectionStore((s) => s.status);
+  const lastError  = useConnectionStore((s) => s.lastError);
+
+  // 'menu' | 'online' | 'bots' | 'friend'
+  const [view, setView] = useState(location.state?.tab === 'friend' ? 'friend' : 'menu');
+  const [tc, setTc] = useState('10+0');
   const [rated, setRated] = useState(false);
+  const [playerColor, setPlayerColor] = useState('white');
+  const [botLevel, setBotLevel] = useState(3);
   const [seeking, setSeeking] = useState(false);
   const [searchUser, setSearchUser] = useState('');
   const [searchResults, setSearchResults] = useState([]);
-  const [computerLevel, setComputerLevel] = useState(3);
-  const [playerColor, setPlayerColor] = useState('white');
   const [pendingChallenge, setPendingChallenge] = useState(null);
-  const { user } = useAuthStore();
-  const navigate = useNavigate();
 
   // Socket listeners
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
-
-    const onMatchFound = (data) => {
-      setSeeking(false);
-      toast.success('Match found! Starting game...');
-      navigate(`/game/${data.gameId}`);
-    };
-
-    const onSeekCancelled  = () => setSeeking(false);
-
-    const onChallenge = (data) => {
-      setPendingChallenge(data);
-      toast(`${data.from?.username} challenged you! ${data.timeControl}`, { duration: 15000, icon: '⚔️' });
-    };
-
-    const onChallengeDeclined = () => {
-      toast.error('Challenge declined');
-      setPendingChallenge(null);
-    };
-
-    socket.on('match_found',        onMatchFound);
-    socket.on('seek_cancelled',     onSeekCancelled);
-    socket.on('game_challenge',     onChallenge);
-    socket.on('challenge_declined', onChallengeDeclined);
-
+    const s = getSocket();
+    if (!s) return;
+    const onMatch  = (d) => { setSeeking(false); navigate(`/game/${d.gameId}`); };
+    const onCancel = () => setSeeking(false);
+    const onChal   = (d) => { setPendingChallenge(d); toast(`${d.from?.username} challenged you!`); };
+    const onDecl   = () => { setPendingChallenge(null); toast.error('Challenge declined'); };
+    s.on('match_found',        onMatch);
+    s.on('seek_cancelled',     onCancel);
+    s.on('game_challenge',     onChal);
+    s.on('challenge_declined', onDecl);
     return () => {
-      socket.off('match_found',        onMatchFound);
-      socket.off('seek_cancelled',     onSeekCancelled);
-      socket.off('game_challenge',     onChallenge);
-      socket.off('challenge_declined', onChallengeDeclined);
+      s.off('match_found', onMatch); s.off('seek_cancelled', onCancel);
+      s.off('game_challenge', onChal); s.off('challenge_declined', onDecl);
     };
   }, [navigate]);
 
@@ -76,299 +155,358 @@ export default function Play() {
   useEffect(() => {
     if (searchUser.length < 2) { setSearchResults([]); return; }
     const t = setTimeout(() => {
-      api.get(`/users/search?q=${searchUser}`).then(r => setSearchResults(r.data)).catch(() => {});
+      api.get(`/users/search?q=${encodeURIComponent(searchUser)}`)
+        .then((r) => setSearchResults(r.data || []))
+        .catch(() => {});
     }, 300);
     return () => clearTimeout(t);
   }, [searchUser]);
 
-  // ── Computer game (fully local, no server needed) ──
-  const handlePlayComputer = () => {
-    navigate('/game/bot', {
-      state: { level: computerLevel, timeControl: selectedTC, playerColor },
-    });
-  };
-
-  // ── Online seek ──
-  const handleSeek = () => {
-    const socket = getSocket();
-    if (!socket?.connected) { toast.error('Not connected to server — is the backend running?'); return; }
+  // Actions
+  const seek = () => {
+    const s = getSocket();
+    if (!s?.connected) {
+      toast.error(
+        connection === 'failed'
+          ? 'Backend server unreachable. Start it with `npm run dev` in the backend folder.'
+          : 'Reconnecting to server — please wait a moment.'
+      );
+      return;
+    }
     setSeeking(true);
-    socket.emit('seek_game', { timeControl: selectedTC, rated });
+    s.emit('seek_game', { timeControl: tc, rated });
   };
-
-  const handleCancelSeek = () => {
-    getSocket()?.emit('cancel_seek');
-    setSeeking(false);
+  const cancelSeek = () => { getSocket()?.emit('cancel_seek'); setSeeking(false); };
+  const playBot = () => navigate('/game/bot', { state: { level: botLevel, timeControl: tc, playerColor } });
+  const challenge = (target) => {
+    const s = getSocket();
+    if (!s?.connected) { toast.error('Not connected'); return; }
+    s.emit('challenge_user', { userId: target.id, timeControl: tc, rated });
+    toast.success(`Challenge sent to ${target.username}`);
+    setSearchUser(''); setSearchResults([]);
   };
-
-  // ── Challenge friend ──
-  const handleChallenge = (targetUser) => {
-    const socket = getSocket();
-    if (!socket?.connected) { toast.error('Not connected'); return; }
-    socket.emit('challenge_user', { userId: targetUser.id, timeControl: selectedTC, rated });
-    toast.success(`Challenge sent to ${targetUser.username}!`);
-    setSearchUser('');
-    setSearchResults([]);
-  };
-
-  const acceptChallenge = () => {
-    const socket = getSocket();
-    if (!socket || !pendingChallenge) return;
-    socket.emit('accept_challenge', {
+  const acceptChal = () => {
+    if (!pendingChallenge) return;
+    getSocket()?.emit('accept_challenge', {
       challengerId: pendingChallenge.from?.id || pendingChallenge.fromUserId,
       timeControl:  pendingChallenge.timeControl,
       rated:        pendingChallenge.rated,
     });
     setPendingChallenge(null);
   };
-
-  const declineChallenge = () => {
-    const socket = getSocket();
-    if (socket && pendingChallenge) {
-      socket.emit('decline_challenge', {
-        challengerId: pendingChallenge.from?.id || pendingChallenge.fromUserId,
-      });
+  const declineChal = () => {
+    if (pendingChallenge) {
+      getSocket()?.emit('decline_challenge', { challengerId: pendingChallenge.from?.id || pendingChallenge.fromUserId });
     }
     setPendingChallenge(null);
   };
 
-  // ── Time-control selector (shared) ──
-  const TimeControlPicker = () => (
-    <div className="card p-5">
-      <h2 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted">Time Control</h2>
+  // ── Right panel: menu vs detail view ─────────────────────────
+  function MenuView() {
+    return (
+      <>
+        <div className="flex items-center gap-3 px-4 py-4 border-b" style={{ borderColor: 'var(--cc-border)' }}>
+          <IconKnightHeader />
+          <h1 className="text-2xl font-bold tracking-tight">Play Chess</h1>
+        </div>
+        <div className="space-y-2 p-4">
+          <MenuRow icon={<IconLightning />} title="Play Online"   subtitle="Play vs a person of similar skill"      onClick={() => setView('online')} />
+          <MenuRow icon={<IconBot />}       title="Play Bots"     subtitle="Challenge a bot from Easy to Master"    onClick={() => setView('bots')} />
+          <MenuRow icon={<IconCoach />}     title="Play Coach"    subtitle="Learn as you play a game with Coach"    onClick={() => toast('Coach mode coming soon')} />
+          <MenuRow icon={<IconHandshake />} title="Play a Friend" subtitle="Invite a friend to a game of chess"     onClick={() => setView('friend')} />
+          <MenuRow icon={<IconMedal />}     title="Tournaments"   subtitle="Join an Arena where anyone can win"     onClick={() => navigate('/tournaments')} />
+          <MenuRow icon={<IconDice />}      title="Chess Variants" subtitle="Find fun new ways to play chess"        onClick={() => toast('Variants coming soon')} />
+        </div>
+        <div className="flex items-center justify-end gap-5 px-5 py-3 border-t" style={{ borderColor: 'var(--cc-border)', color: 'var(--cc-mute)' }}>
+          <Link to={`/profile/${user.username}`} className="flex items-center gap-1.5 text-sm hover:text-[#e9e9e7]">
+            <IconHistory /> Game History
+          </Link>
+          <Link to="/leaderboard" className="flex items-center gap-1.5 text-sm hover:text-[#e9e9e7]">
+            <IconBoard /> Leaderboard
+          </Link>
+        </div>
+      </>
+    );
+  }
+
+  function DetailHeader({ icon, title }) {
+    return (
+      <div className="flex items-center gap-3 px-4 py-4 border-b" style={{ borderColor: 'var(--cc-border)' }}>
+        <button onClick={() => setView('menu')} className="btn-ghost p-1.5" title="Back">
+          <IconBack />
+        </button>
+        {icon}
+        <h1 className="text-xl font-bold tracking-tight">{title}</h1>
+      </div>
+    );
+  }
+
+  function TimeControlGrid() {
+    return (
       <div className="space-y-3">
-        {TIME_CONTROLS.map(({ category, controls }) => (
-          <div key={category}>
-            <p className="text-xs text-muted mb-1">{category}</p>
+        {TIME_BUCKETS.map(({ label, items }) => (
+          <div key={label}>
+            <p className="text-xs font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--cc-mute)' }}>{label}</p>
             <div className="grid grid-cols-4 gap-1.5">
-              {controls.map(tc => (
+              {items.map((slot) => (
                 <button
-                  key={tc.label}
-                  onClick={() => setSelectedTC(tc.label)}
-                  className={`py-2 rounded-lg text-xs font-bold transition-all border ${
-                    selectedTC === tc.label
-                      ? 'bg-gold/20 border-gold text-gold'
-                      : 'border-charcoal-600 hover:border-charcoal-400'
-                  }`}
+                  key={slot}
+                  onClick={() => setTc(slot)}
+                  className="py-2 rounded-md text-sm font-bold transition-colors"
+                  style={{
+                    backgroundColor: tc === slot ? 'var(--cc-accent)' : '#3a3633',
+                    color: tc === slot ? 'white' : 'var(--cc-ink)',
+                    border: '1px solid var(--cc-border)',
+                  }}
                 >
-                  {tc.label}
+                  {slot}
                 </button>
               ))}
             </div>
           </div>
         ))}
       </div>
-    </div>
-  );
+    );
+  }
 
-  return (
-    <div className="max-w-5xl mx-auto px-4 py-8">
-      <div className="mb-6">
-        <h1 className="font-display text-3xl font-bold">Play Chess</h1>
-        <p className="text-muted mt-1">Choose how you want to play</p>
-      </div>
-
-      {/* Pending challenge banner */}
-      <AnimatePresence>
-        {pendingChallenge && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="card p-4 mb-6 border-gold/50 bg-gold/5 flex items-center gap-4 flex-wrap"
-          >
-            <span className="text-2xl">⚔️</span>
-            <div className="flex-1">
-              <p className="font-semibold">{pendingChallenge.from?.username} challenged you!</p>
-              <p className="text-sm text-muted">{pendingChallenge.timeControl} • {pendingChallenge.rated ? 'Rated' : 'Casual'}</p>
-            </div>
-            <div className="flex gap-2">
-              <button onClick={acceptChallenge}  className="btn-primary px-5 py-2">Accept</button>
-              <button onClick={declineChallenge} className="btn-secondary px-5 py-2">Decline</button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Tab selector */}
-      <div className="flex gap-1 mb-6 bg-charcoal-800 p-1 rounded-xl w-fit">
-        {[
-          { id: 'computer', label: '🤖 vs Computer' },
-          { id: 'online',   label: '🌍 Play Online'  },
-          { id: 'friend',   label: '👥 vs Friend'    },
-        ].map(t => (
+  function ColorPicker() {
+    return (
+      <div className="grid grid-cols-3 gap-2">
+        {['white', 'random', 'black'].map((c) => (
           <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`px-5 py-2 rounded-lg text-sm font-medium transition-all ${
-              tab === t.id ? 'bg-gold text-charcoal' : 'hover:bg-charcoal-700 text-muted'
-            }`}
+            key={c}
+            onClick={() => setPlayerColor(c)}
+            className="py-2.5 rounded-md text-sm font-semibold capitalize transition-colors"
+            style={{
+              backgroundColor: playerColor === c ? '#454340' : '#3a3633',
+              border: `1px solid ${playerColor === c ? 'var(--cc-accent)' : 'var(--cc-border)'}`,
+              color: 'var(--cc-ink)',
+            }}
           >
-            {t.label}
+            {c === 'white' ? '♔ White' : c === 'black' ? '♚ Black' : '🎲 Random'}
           </button>
         ))}
       </div>
+    );
+  }
 
-      {/* ── VS COMPUTER ── */}
-      {tab === 'computer' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <TimeControlPicker />
+  function Toggle({ label, sub, on, onChange }) {
+    return (
+      <label className="flex items-center justify-between cursor-pointer py-2">
+        <div>
+          <p className="text-sm font-semibold">{label}</p>
+          {sub && <p className="text-xs" style={{ color: 'var(--cc-mute)' }}>{sub}</p>}
+        </div>
+        <div
+          onClick={() => onChange(!on)}
+          className="relative w-10 h-5 rounded-full transition-colors cursor-pointer"
+          style={{ backgroundColor: on ? 'var(--cc-accent)' : '#454340' }}
+        >
+          <div
+            className="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform"
+            style={{ transform: on ? 'translateX(22px)' : 'translateX(2px)' }}
+          />
+        </div>
+      </label>
+    );
+  }
 
-          <div className="space-y-4">
-            <div className="card p-5">
-              <h2 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted">Difficulty</h2>
-              <div className="space-y-2">
-                {COMPUTER_LEVELS.map(l => (
-                  <button
-                    key={l.level}
-                    onClick={() => setComputerLevel(l.level)}
-                    className={`w-full flex items-center justify-between p-3 rounded-lg border transition-all ${
-                      computerLevel === l.level
-                        ? 'border-gold bg-gold/10'
-                        : 'border-charcoal-600 hover:border-charcoal-500'
-                    }`}
-                  >
-                    <span className={`font-semibold text-sm ${l.color}`}>{l.name}</span>
-                    <span className="text-xs text-muted">~{l.desc}</span>
-                    {computerLevel === l.level && <span className="text-gold">✓</span>}
-                  </button>
-                ))}
+  function OnlineView() {
+    return (
+      <>
+        <DetailHeader icon={<IconLightning />} title="Play Online" />
+        <div className="p-4 space-y-4">
+          <TimeControlGrid />
+          <Toggle label="Rated game" sub="Affects your rating" on={rated} onChange={setRated} />
+          {seeking ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 p-3 rounded-md" style={{ backgroundColor: '#3a3633' }}>
+                <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: 'var(--cc-accent)' }} />
+                <p className="text-sm font-semibold">Searching for opponent… <span style={{ color: 'var(--cc-mute)' }}>({tc} · {rated ? 'Rated' : 'Casual'})</span></p>
               </div>
+              <button onClick={cancelSeek} className="btn-secondary w-full">Cancel</button>
             </div>
-
-            <div className="card p-5">
-              <h2 className="font-semibold mb-3 text-sm uppercase tracking-wide text-muted">Play as</h2>
-              <div className="grid grid-cols-3 gap-2">
-                {['white', 'random', 'black'].map(c => (
-                  <button
-                    key={c}
-                    onClick={() => setPlayerColor(c)}
-                    className={`py-3 rounded-lg text-sm font-medium border transition-all capitalize ${
-                      playerColor === c ? 'border-gold bg-gold/10 text-gold' : 'border-charcoal-600 hover:border-charcoal-500'
-                    }`}
-                  >
-                    {c === 'white' ? '♔ White' : c === 'black' ? '♚ Black' : '🎲 Random'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button onClick={handlePlayComputer} className="btn-primary w-full py-4 text-base">
-              Play vs Computer
+          ) : (
+            <button
+              onClick={seek}
+              disabled={connection !== 'connected'}
+              className="btn-primary w-full text-base py-3"
+            >
+              {connection === 'connected' ? `Find a game · ${tc}` : connection === 'connecting' ? 'Connecting…' : 'Offline'}
             </button>
-          </div>
+          )}
         </div>
-      )}
+      </>
+    );
+  }
 
-      {/* ── ONLINE ── */}
-      {tab === 'online' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <TimeControlPicker />
-
-          <div className="card p-5 space-y-5">
-            <h2 className="font-semibold text-sm uppercase tracking-wide text-muted">Quick Match</h2>
-
-            <label className="flex items-center justify-between cursor-pointer">
-              <div>
-                <p className="text-sm font-medium">Rated game</p>
-                <p className="text-xs text-muted">Affects your rating</p>
-              </div>
-              <div
-                onClick={() => setRated(!rated)}
-                className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${rated ? 'bg-gold' : 'bg-charcoal-600'}`}
-              >
-                <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${rated ? 'translate-x-6' : 'translate-x-1'}`} />
-              </div>
-            </label>
-
-            {seeking ? (
-              <div className="space-y-3">
-                <div className="flex items-center gap-3 p-3 bg-gold/10 rounded-lg">
-                  <div className="w-2 h-2 bg-gold rounded-full animate-pulse" />
-                  <div>
-                    <p className="text-sm text-gold font-medium">Searching for opponent…</p>
-                    <p className="text-xs text-muted">{selectedTC} • {rated ? 'Rated' : 'Casual'}</p>
-                  </div>
-                </div>
-                <button onClick={handleCancelSeek} className="btn-secondary w-full">Cancel</button>
-              </div>
-            ) : (
-              <button onClick={handleSeek} className="btn-primary w-full py-3 text-base">
-                Find Game ({selectedTC})
-              </button>
-            )}
-
-            <div className="p-3 bg-charcoal-700 rounded-lg text-xs text-muted">
-              💡 <strong className="text-cream">Tip:</strong> Open a second browser tab, log in as a different account, and click "Find Game" with the same time control to get matched instantly.
+  function BotsView() {
+    return (
+      <>
+        <DetailHeader icon={<IconBot />} title="Play Bots" />
+        <div className="p-4 space-y-4">
+          <TimeControlGrid />
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--cc-mute)' }}>Difficulty</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {BOT_LEVELS.map((l) => (
+                <button
+                  key={l.level}
+                  onClick={() => setBotLevel(l.level)}
+                  className="flex items-center justify-between px-3 py-2 rounded-md text-sm font-semibold transition-colors"
+                  style={{
+                    backgroundColor: botLevel === l.level ? '#454340' : '#3a3633',
+                    border: `1px solid ${botLevel === l.level ? 'var(--cc-accent)' : 'var(--cc-border)'}`,
+                    color: 'var(--cc-ink)',
+                  }}
+                >
+                  <span>{l.name}</span>
+                  <span style={{ color: 'var(--cc-mute)' }}>~{l.elo}</span>
+                </button>
+              ))}
             </div>
           </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--cc-mute)' }}>Play as</p>
+            <ColorPicker />
+          </div>
+          <button onClick={playBot} className="btn-primary w-full text-base py-3">Start Game</button>
         </div>
-      )}
+      </>
+    );
+  }
 
-      {/* ── VS FRIEND ── */}
-      {tab === 'friend' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <TimeControlPicker />
+  function FriendView() {
+    return (
+      <>
+        <DetailHeader icon={<IconHandshake />} title="Play a Friend" />
+        <div className="p-4 space-y-4">
+          <TimeControlGrid />
+          <Toggle label="Rated game" on={rated} onChange={setRated} />
+          <div className="relative">
+            <input
+              className="input"
+              placeholder="Search username…"
+              value={searchUser}
+              onChange={(e) => setSearchUser(e.target.value)}
+            />
+            <AnimatePresence>
+              {searchResults.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                  className="absolute top-full left-0 right-0 mt-1 rounded-md overflow-hidden z-20"
+                  style={{ backgroundColor: '#3a3633', border: '1px solid var(--cc-border)' }}
+                >
+                  {searchResults.filter((u) => u.id !== user?.id).map((u) => (
+                    <button
+                      key={u.id}
+                      onClick={() => challenge(u)}
+                      className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-[#454340]"
+                    >
+                      <div className="w-7 h-7 rounded-sm flex items-center justify-center text-xs font-bold" style={{ backgroundColor: 'var(--cc-bg)' }}>
+                        {u.username[0]?.toUpperCase()}
+                      </div>
+                      <span className="flex-1 text-sm font-semibold">{u.username}</span>
+                      <span className="text-xs" style={{ color: 'var(--cc-mute)' }}>{u.rating}</span>
+                      <span style={{ color: 'var(--cc-accent)' }}><IconChevron /></span>
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--cc-mute)' }}>
+            Your friend must be logged in. Search their username and click Challenge — they'll see a notification and can accept.
+          </p>
+        </div>
+      </>
+    );
+  }
 
-          <div className="card p-5 space-y-5">
-            <h2 className="font-semibold text-sm uppercase tracking-wide text-muted">Challenge a Friend</h2>
+  return (
+    <div className="min-h-screen px-5 py-5" style={{ backgroundColor: 'var(--cc-bg)', color: 'var(--cc-ink)' }}>
+      <div className="mx-auto grid gap-5" style={{ maxWidth: 1280, gridTemplateColumns: 'minmax(0,1fr) 400px' }}>
+        {/* ── Board (left) ── */}
+        <div className="flex flex-col items-center">
+          {/* Top placeholder name */}
+          <div className="w-full max-w-[680px] flex items-center gap-2 mb-2 px-1">
+            <div className="w-8 h-8 rounded-sm flex items-center justify-center" style={{ backgroundColor: '#3a3633' }}>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="#7c7977" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4 0-7 2-7 5v1h14v-1c0-3-3-5-7-5z"/></svg>
+            </div>
+            <span className="text-base font-semibold" style={{ color: 'var(--cc-ink)' }}>Opponent</span>
+          </div>
 
-            <div className="relative">
-              <input
-                type="text"
-                className="input"
-                placeholder="Search username…"
-                value={searchUser}
-                onChange={e => setSearchUser(e.target.value)}
+          <div className="w-full max-w-[680px] rounded-md overflow-hidden ring-1 ring-black/40 shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
+            <Chessboard
+              position="start"
+              arePiecesDraggable={false}
+              boardOrientation="white"
+              customLightSquareStyle={{ backgroundColor: '#eeeed2' }}
+              customDarkSquareStyle={{ backgroundColor: '#779952' }}
+              showBoardNotation
+            />
+          </div>
+
+          {/* Bottom: you */}
+          <div className="w-full max-w-[680px] flex items-center gap-2 mt-2 px-1">
+            <div className="w-8 h-8 rounded-sm overflow-hidden flex items-center justify-center text-xs font-bold" style={{ backgroundColor: '#3a3633' }}>
+              {user?.avatar
+                ? <img src={user.avatar} alt="" className="w-full h-full object-cover" />
+                : user?.username?.[0]?.toUpperCase()}
+            </div>
+            <span className="text-base font-semibold uppercase" style={{ color: 'var(--cc-ink)' }}>{user?.username}</span>
+            <span className="text-lg">🇵🇰</span>
+          </div>
+        </div>
+
+        {/* ── Side panel (right) ── */}
+        <aside className="rounded-md overflow-hidden flex flex-col" style={{ backgroundColor: 'var(--cc-surface)', border: '1px solid var(--cc-border)' }}>
+          {/* Connection banner */}
+          {connection !== 'connected' && (
+            <div
+              className="px-4 py-2.5 flex items-center gap-2.5 border-b"
+              style={{
+                borderColor: 'var(--cc-border)',
+                backgroundColor: connection === 'failed' ? 'rgba(250,65,45,0.12)' : 'rgba(247,194,69,0.10)',
+              }}
+            >
+              <span
+                className="inline-block w-2 h-2 rounded-full"
+                style={{ backgroundColor: connection === 'failed' ? 'var(--cc-danger)' : 'var(--cc-warn)' }}
               />
-              <AnimatePresence>
-                {searchResults.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    className="absolute top-full left-0 right-0 mt-1 card shadow-2xl z-20 overflow-hidden"
-                  >
-                    {searchResults.filter(u => u.id !== user?.id).map(u => (
-                      <button
-                        key={u.id}
-                        onClick={() => handleChallenge(u)}
-                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-charcoal-700 transition-colors text-left"
-                      >
-                        <div className="w-8 h-8 rounded-full bg-gold/20 border border-gold/30 flex items-center justify-center text-sm font-bold text-gold">
-                          {u.username[0].toUpperCase()}
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">{u.username}</p>
-                          <p className="text-xs text-muted">{u.rating}</p>
-                        </div>
-                        <span className="text-xs text-gold">Challenge →</span>
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <p className="text-xs leading-tight">
+                {connection === 'failed' && (<><b>Server unreachable.</b> Start the backend (<code>npm run dev</code> in <code>backend/</code>).</>)}
+                {connection === 'connecting' && 'Connecting to server…'}
+                {connection === 'disconnected' && (<><b>Disconnected.</b> Trying to reconnect… {lastError ? `(${lastError})` : ''}</>)}
+                {connection === 'idle' && 'Not authenticated.'}
+              </p>
             </div>
+          )}
 
-            <div className="p-3 bg-charcoal-700 rounded-lg text-xs text-muted space-y-1">
-              <p className="font-medium text-cream/70">How it works:</p>
-              <p>1. Your friend must be logged in on their device</p>
-              <p>2. Search their username and click Challenge</p>
-              <p>3. They will see a notification and can accept</p>
-            </div>
-
-            <label className="flex items-center justify-between cursor-pointer">
-              <span className="text-sm font-medium">Rated game</span>
-              <div
-                onClick={() => setRated(!rated)}
-                className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${rated ? 'bg-gold' : 'bg-charcoal-600'}`}
+          {/* Pending challenge banner */}
+          <AnimatePresence>
+            {pendingChallenge && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                className="px-4 py-3 border-b flex items-center gap-3"
+                style={{ backgroundColor: 'rgba(247,194,69,0.08)', borderColor: 'var(--cc-border)' }}
               >
-                <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${rated ? 'translate-x-6' : 'translate-x-1'}`} />
-              </div>
-            </label>
-          </div>
-        </div>
-      )}
+                <div className="flex-1">
+                  <p className="text-sm font-bold">{pendingChallenge.from?.username} challenged you!</p>
+                  <p className="text-xs" style={{ color: 'var(--cc-mute)' }}>{pendingChallenge.timeControl} · {pendingChallenge.rated ? 'Rated' : 'Casual'}</p>
+                </div>
+                <button onClick={acceptChal}  className="btn-primary py-1.5 px-3 text-xs">Accept</button>
+                <button onClick={declineChal} className="btn-secondary py-1.5 px-3 text-xs">Decline</button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {view === 'menu'   && <MenuView />}
+          {view === 'online' && <OnlineView />}
+          {view === 'bots'   && <BotsView />}
+          {view === 'friend' && <FriendView />}
+        </aside>
+      </div>
     </div>
   );
 }

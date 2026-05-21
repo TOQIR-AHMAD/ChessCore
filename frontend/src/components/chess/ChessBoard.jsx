@@ -3,13 +3,14 @@ import { Chessboard } from 'react-chessboard';
 import { Chess } from 'chess.js';
 
 const BOARD_THEMES = {
+  // chess.com "Green" board — eeeed2 / 779952
   classic: {
-    lightSquareStyle: { backgroundColor: '#f0d9b5' },
-    darkSquareStyle: { backgroundColor: '#b58863' },
+    lightSquareStyle: { backgroundColor: '#eeeed2' },
+    darkSquareStyle:  { backgroundColor: '#779952' },
   },
   tournament: {
     lightSquareStyle: { backgroundColor: '#eeeed2' },
-    darkSquareStyle: { backgroundColor: '#769656' },
+    darkSquareStyle:  { backgroundColor: '#779952' },
   },
   dark: {
     lightSquareStyle: { backgroundColor: '#8ca2ad' },
@@ -32,6 +33,47 @@ const PROMOTION_PIECES = [
   { piece: 'n', label: 'Knight', glyphWhite: '♘', glyphBlack: '♞' },
 ];
 
+// Chess.com-style classification badge on the destination square.
+// Circular colored disc with a white ring, anchored to the top-right corner
+// of the target square but clamped so it never overflows the board.
+function DestBadge({ square, glyph, bg, color, orientation }) {
+  if (!square || square.length < 2) return null;
+  const file = square.charCodeAt(0) - 'a'.charCodeAt(0); // 0..7
+  const rank = parseInt(square[1], 10) - 1;              // 0..7
+  const col = orientation === 'white' ? file : 7 - file;
+  const row = orientation === 'white' ? 7 - rank : rank;
+
+  const BADGE = 9; // % of board width — the badge's diameter
+  // Desired anchor: top-right corner of the destination square, with a slight
+  // outward overlap.  When the square is on an outer file/rank that overlap
+  // would push the badge outside the board (and the board has overflow-hidden
+  // for the rounded corners), so we clamp into [0, 100-BADGE].
+  const rawLeft = (col + 1) * 12.5 - BADGE * 0.55;
+  const rawTop  = row * 12.5 - BADGE * 0.45;
+  const left = Math.max(0, Math.min(100 - BADGE, rawLeft));
+  const top  = Math.max(0, Math.min(100 - BADGE, rawTop));
+
+  return (
+    <div
+      className="absolute z-20 pointer-events-none rounded-full flex items-center justify-center font-bold"
+      style={{
+        left: `${left}%`,
+        top:  `${top}%`,
+        width:  `${BADGE}%`,
+        aspectRatio: '1 / 1',
+        backgroundColor: bg || '#95cd6e',
+        color: color || '#1f1d1b',
+        border: '2.5px solid #ffffff',
+        boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
+        fontSize: 'clamp(10px, 1.4vw, 18px)',
+        lineHeight: 1,
+      }}
+    >
+      {glyph}
+    </div>
+  );
+}
+
 function isPromotionAttempt(chess, from, to) {
   const piece = chess.get(from);
   if (!piece || piece.type !== 'p') return false;
@@ -48,6 +90,8 @@ export default function ChessBoard({
   theme = 'classic',
   showCoordinates = true,
   highlightMoves = true,
+  arrows = null,            // [[from, to, color]] — engine best move etc.
+  destBadge = null,         // { square, glyph, bg, color } — classification badge on destination square
 }) {
   const [selectedSquare, setSelectedSquare] = useState(null);
   const [optionSquares, setOptionSquares] = useState({});
@@ -63,9 +107,10 @@ export default function ChessBoard({
 
   const lastMoveHighlight = useMemo(() => {
     if (!lastMove) return {};
+    // chess.com last-move yellow #f6f669 ~50% over the square
     return {
-      [lastMove.from]: { background: 'rgba(255, 255, 0, 0.3)' },
-      [lastMove.to]: { background: 'rgba(255, 255, 0, 0.45)' },
+      [lastMove.from]: { background: 'rgba(246,246,105,0.45)' },
+      [lastMove.to]:   { background: 'rgba(246,246,105,0.55)' },
     };
   }, [lastMove]);
 
@@ -77,14 +122,15 @@ export default function ChessBoard({
     const squares = {};
     moves.forEach(({ to }) => {
       const isCapture = chess.get(to);
+      // chess.com legal-move dots: thick ring on captures, small filled dot on empties
       squares[to] = {
         background: isCapture
-          ? 'radial-gradient(circle, rgba(201,162,39,0.5) 85%, transparent 85%)'
-          : 'radial-gradient(circle, rgba(201,162,39,0.35) 30%, transparent 30%)',
-        borderRadius: '50%',
+          ? 'radial-gradient(circle, rgba(0,0,0,0) 70%, rgba(0,0,0,0.18) 70%, rgba(0,0,0,0.18) 76%, rgba(0,0,0,0) 76%)'
+          : 'radial-gradient(circle, rgba(0,0,0,0.22) 22%, rgba(0,0,0,0) 22%)',
       };
     });
-    squares[square] = { background: 'rgba(201, 162, 39, 0.4)' };
+    // Selected-from square — chess.com green tint
+    squares[square] = { background: 'rgba(129,182,76,0.55)' };
     return squares;
   }, [chess, interactive]);
 
@@ -182,8 +228,20 @@ export default function ChessBoard({
         customSquareStyles={customSquareStyles}
         showBoardNotation={showCoordinates}
         arePiecesDraggable={interactive && !pendingPromotion}
+        customArrows={Array.isArray(arrows) ? arrows : []}
         animationDuration={150}
       />
+
+      {/* Classification badge floating on the destination square */}
+      {destBadge && destBadge.square && (
+        <DestBadge
+          square={destBadge.square}
+          glyph={destBadge.glyph}
+          bg={destBadge.bg}
+          color={destBadge.color}
+          orientation={orientation}
+        />
+      )}
 
       {pendingPromotion && (
         <div

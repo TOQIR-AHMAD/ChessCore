@@ -1,8 +1,9 @@
 import { processMove, endGame } from '../services/gameService.js';
 import prisma from '../utils/prisma.js';
 
-// In-memory game clocks
-const gameClocks = new Map(); // gameId -> { white: ms, black: ms, turn: 'w'|'b', lastTick: Date }
+// In-memory game clocks + their broadcast intervals
+const gameClocks = new Map(); // gameId -> { white, black, increment, turn, lastTick, running, seq }
+const gameIntervals = new Map(); // gameId -> setInterval handle
 
 function parseTimeControl(tc) {
   const [base, increment] = tc.split('+').map(Number);
@@ -18,6 +19,7 @@ function startClock(gameId, timeControl) {
     turn: 'w',
     lastTick: Date.now(),
     running: true,
+    seq: 0,
   });
 }
 
@@ -42,7 +44,6 @@ function switchTurn(gameId, increment = 0) {
   const clock = gameClocks.get(gameId);
   if (!clock) return null;
 
-  // Add increment to the player who just moved
   if (clock.turn === 'w') {
     clock.white += increment;
     clock.turn = 'b';
@@ -51,7 +52,26 @@ function switchTurn(gameId, increment = 0) {
     clock.turn = 'w';
   }
   clock.lastTick = Date.now();
+  clock.seq += 1;
   return clock;
+}
+
+function clockSnapshot(clock) {
+  if (!clock) return null;
+  return { white: clock.white, black: clock.black, turn: clock.turn, seq: clock.seq };
+}
+
+function stopGameInterval(gameId) {
+  const handle = gameIntervals.get(gameId);
+  if (handle) {
+    clearInterval(handle);
+    gameIntervals.delete(gameId);
+  }
+}
+
+function cleanupGame(gameId) {
+  stopGameInterval(gameId);
+  gameClocks.delete(gameId);
 }
 
 export function setupGameSocket(io, socket) {
@@ -59,49 +79,66 @@ export function setupGameSocket(io, socket) {
     socket.join(`game:${gameId}`);
     const clock = gameClocks.get(gameId);
     if (clock) {
+      // Tick before emitting so a freshly-joining client sees current time.
       const ticked = tickClock(gameId);
-      socket.emit('clock_sync', { white: ticked.white, black: ticked.black, turn: ticked.turn });
+      socket.emit('clock_sync', clockSnapshot(ticked));
     }
-    // Emit spectator count
     const room = io.sockets.adapter.rooms.get(`game:${gameId}`);
     io.to(`game:${gameId}`).emit('spectator_count', { count: room ? room.size : 0 });
   });
 
   socket.on('leave_game', ({ gameId }) => {
     socket.leave(`game:${gameId}`);
+    // Don't clean up the clock here — other sockets may still be in the room
+    // and the game is still ongoing. Cleanup happens on game_over/timeout.
   });
 
   socket.on('make_move', async ({ gameId, san, timeTaken }) => {
+    // Capture elapsed-since-last-tick at entry, but only debit it after the
+    // move is accepted. This way rejected moves don't burn time, but the
+    // mover is still charged for the thinking interval (not the DB write).
+    const entryClock = gameClocks.get(gameId);
+    const entryElapsed = entryClock?.running ? Date.now() - entryClock.lastTick : 0;
+
     try {
-      const clock = tickClock(gameId);
       const result = await processMove(gameId, socket.userId, san, timeTaken);
 
-      // Switch clock turn
+      // Move succeeded — apply the captured elapsed, then switch turns.
+      if (entryClock) {
+        if (entryClock.turn === 'w') {
+          entryClock.white = Math.max(0, entryClock.white - entryElapsed);
+        } else {
+          entryClock.black = Math.max(0, entryClock.black - entryElapsed);
+        }
+        entryClock.lastTick = Date.now();
+      }
       const clockData = gameClocks.get(gameId);
       const newClock = switchTurn(gameId, clockData?.increment || 0);
 
-      // Broadcast move to all in game room
       io.to(`game:${gameId}`).emit('move_made', {
         ...result,
-        clock: newClock ? { white: newClock.white, black: newClock.black, turn: newClock.turn } : null,
+        clock: clockSnapshot(newClock),
       });
 
-      // Check for timeout
+      // Timeout check post-move. endGame is idempotent so even if the periodic
+      // interval also detects this, only one path will broadcast game_over.
       if (newClock && (newClock.white <= 0 || newClock.black <= 0)) {
         const loser = newClock.white <= 0 ? 'white' : 'black';
         const winner = loser === 'white' ? 'black' : 'white';
         const gameOverData = await endGame(gameId, winner, 'timeout');
-        gameClocks.delete(gameId);
-        io.to(`game:${gameId}`).emit('game_over', {
-          result: winner,
-          reason: 'timeout',
-          ...gameOverData,
-        });
+        if (gameOverData) {
+          io.to(`game:${gameId}`).emit('game_over', {
+            result: winner,
+            reason: 'timeout',
+            ...gameOverData,
+          });
+        }
+        cleanupGame(gameId);
         return;
       }
 
       if (result.isGameOver && result.gameOver) {
-        gameClocks.delete(gameId);
+        cleanupGame(gameId);
         io.to(`game:${gameId}`).emit('game_over', {
           result: result.gameOver.game.result,
           reason: result.gameOver.game.resultReason,
@@ -117,44 +154,57 @@ export function setupGameSocket(io, socket) {
     if (!gameClocks.has(gameId)) {
       startClock(gameId, timeControl);
     }
-    // Start periodic clock sync
-    const syncInterval = setInterval(() => {
+
+    // Dedupe the broadcast interval per game so repeated 'game_started' (one
+    // from each client) doesn't spawn N intervals all firing simultaneously.
+    if (gameIntervals.has(gameId)) return;
+
+    const syncInterval = setInterval(async () => {
       const clock = gameClocks.get(gameId);
-      if (!clock) { clearInterval(syncInterval); return; }
+      if (!clock) {
+        stopGameInterval(gameId);
+        return;
+      }
       const ticked = tickClock(gameId);
-      if (ticked) {
-        io.to(`game:${gameId}`).emit('clock_sync', {
-          white: ticked.white,
-          black: ticked.black,
-          turn: ticked.turn,
-        });
-        // Check timeout
-        if (ticked.white <= 0 || ticked.black <= 0) {
-          clearInterval(syncInterval);
-          const loser = ticked.white <= 0 ? 'white' : 'black';
-          const winner = loser === 'white' ? 'black' : 'white';
-          endGame(gameId, winner, 'timeout').then((gameOverData) => {
-            gameClocks.delete(gameId);
+      if (!ticked) return;
+
+      io.to(`game:${gameId}`).emit('clock_sync', clockSnapshot(ticked));
+
+      if (ticked.white <= 0 || ticked.black <= 0) {
+        // Stop the interval immediately so we don't race with ourselves while
+        // the awaited endGame() completes.
+        stopGameInterval(gameId);
+        const loser = ticked.white <= 0 ? 'white' : 'black';
+        const winner = loser === 'white' ? 'black' : 'white';
+        try {
+          const gameOverData = await endGame(gameId, winner, 'timeout');
+          if (gameOverData) {
             io.to(`game:${gameId}`).emit('game_over', {
               result: winner,
               reason: 'timeout',
               ...gameOverData,
             });
-          });
+          }
+        } finally {
+          gameClocks.delete(gameId);
         }
       }
     }, 1000);
+
+    gameIntervals.set(gameId, syncInterval);
   });
 
   socket.on('resign', async ({ gameId }) => {
     try {
       const game = await prisma.game.findUnique({ where: { id: gameId } });
       if (!game || game.result) return;
+      if (game.whitePlayerId !== socket.userId && game.blackPlayerId !== socket.userId) return;
 
       const winner = game.whitePlayerId === socket.userId ? 'black' : 'white';
       const gameOverData = await endGame(gameId, winner, 'resignation');
-      gameClocks.delete(gameId);
+      if (!gameOverData) return;
 
+      cleanupGame(gameId);
       io.to(`game:${gameId}`).emit('game_over', {
         result: winner,
         reason: 'resignation',
@@ -173,7 +223,8 @@ export function setupGameSocket(io, socket) {
   socket.on('accept_draw', async ({ gameId }) => {
     try {
       const gameOverData = await endGame(gameId, 'draw', 'agreement');
-      gameClocks.delete(gameId);
+      if (!gameOverData) return;
+      cleanupGame(gameId);
       io.to(`game:${gameId}`).emit('game_over', {
         result: 'draw',
         reason: 'agreement',

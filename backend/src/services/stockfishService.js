@@ -5,12 +5,27 @@ import path from 'path';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function validateUciAgainstFen(uci, fen) {
+  if (!uci || uci === '(none)' || !fen) return null;
+  try {
+    const board = new Chess(fen);
+    const from = uci.slice(0, 2);
+    const to = uci.slice(2, 4);
+    const promotion = uci.length > 4 ? uci[4] : undefined;
+    const applied = board.move({ from, to, promotion });
+    return applied ? uci : null;
+  } catch {
+    return null;
+  }
+}
+
 class StockfishService {
   constructor() {
     this.engine = null;
     this.isReady = false;
     this.queue = [];
     this.currentResolve = null;
+    this.currentFen = null;
     this.buffer = '';
   }
 
@@ -61,24 +76,28 @@ class StockfishService {
       this._processQueue();
     } else if (line.startsWith('bestmove') && this.currentResolve) {
       const parts = line.split(' ');
-      const bestMove = parts[1];
+      // Only return a best move if it parses to a legal move from the FEN we
+      // asked about. Guards against engine drift / restart out-of-sync state.
+      const bestMove = validateUciAgainstFen(parts[1], this.currentFen);
       this.currentResolve({ bestMove, evaluation: this._lastEval });
       this.currentResolve = null;
+      this.currentFen = null;
       this._lastEval = null;
       this._processQueue();
     } else if (line.includes('score cp')) {
       const match = line.match(/score cp (-?\d+)/);
-      if (match) this._lastEval = parseInt(match[1]);
+      if (match) this._lastEval = parseInt(match[1], 10);
     } else if (line.includes('score mate')) {
       const match = line.match(/score mate (-?\d+)/);
-      if (match) this._lastEval = match[1] > 0 ? 10000 : -10000;
+      if (match) this._lastEval = parseInt(match[1], 10) > 0 ? 10000 : -10000;
     }
   }
 
   _processQueue() {
     if (this.queue.length > 0 && !this.currentResolve) {
-      const { command, resolve } = this.queue.shift();
+      const { command, resolve, fen } = this.queue.shift();
       this.currentResolve = resolve;
+      this.currentFen = fen;
       this.engine.stdin.write(command);
     }
   }
@@ -90,7 +109,7 @@ class StockfishService {
 
     return new Promise((resolve) => {
       const command = `position fen ${fen}\ngo depth ${depth}\n`;
-      this.queue.push({ command, resolve });
+      this.queue.push({ command, resolve, fen });
       if (!this.currentResolve) this._processQueue();
     });
   }

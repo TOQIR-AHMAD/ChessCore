@@ -82,7 +82,15 @@ export function useGame(gameId) {
   }, [socket, gameId]);
 
   const makeMove = useCallback((san, timeTaken) => {
-    if (!socket || !isGameActive || isSpectator) return;
+    if (!socket) return;
+    if (isSpectator) {
+      toast.error('Spectators cannot move');
+      return;
+    }
+    if (!isGameActive) {
+      toast.error('The game has ended');
+      return;
+    }
     socket.emit('make_move', { gameId, san, timeTaken });
   }, [socket, gameId, isGameActive, isSpectator]);
 

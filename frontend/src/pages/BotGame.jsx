@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { motion, AnimatePresence } from 'framer-motion';
+import toast from 'react-hot-toast';
 import ChessBoard from '../components/chess/ChessBoard.jsx';
 import MoveList from '../components/chess/MoveList.jsx';
 import Clock from '../components/chess/Clock.jsx';
@@ -93,11 +94,22 @@ export default function BotGame() {
 
     // Use setTimeout so UI updates before heavy computation
     setTimeout(() => {
-      const bestMove = getBestMove(chess.fen(), level);
-      if (!bestMove) { setThinking(false); return; }
+      const positionFen = chess.fen();
+      const bestMove = getBestMove(positionFen, level);
+      if (!bestMove) {
+        console.warn('Bot: getBestMove returned no move for', positionFen);
+        toast.error('Bot could not find a move');
+        setThinking(false);
+        return;
+      }
 
       const result = chess.move(bestMove);
-      if (!result) { setThinking(false); return; }
+      if (!result) {
+        console.warn('Bot: getBestMove returned illegal move', bestMove, 'for', positionFen);
+        toast.error('Bot returned an illegal move');
+        setThinking(false);
+        return;
+      }
 
       // Add increment
       if (chess.turn() === 'w') {

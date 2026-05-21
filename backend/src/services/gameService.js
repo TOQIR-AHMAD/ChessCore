@@ -20,119 +20,154 @@ export async function createGame({ whitePlayerId, blackPlayerId, timeControl, ra
   });
 }
 
-export async function processMove(gameId, userId, san, timeTaken) {
-  const game = await prisma.game.findUnique({
-    where: { id: gameId },
-    include: { moves: { orderBy: { moveNumber: 'asc' } } },
-  });
-
-  if (!game) throw new Error('Game not found');
-  if (game.result) throw new Error('Game is already over');
-
+function restorePosition(moves) {
   const chess = new Chess();
-  // Restore position from moves
-  if (game.pgn) {
-    chess.loadPgn(game.pgn);
-  } else {
-    for (const m of game.moves) {
-      chess.move(m.san);
+  for (const m of moves) {
+    if (!m?.san) {
+      throw new Error('Corrupted move history');
+    }
+    const applied = chess.move(m.san);
+    if (!applied) {
+      throw new Error(`Cannot replay move ${m.moveNumber}: ${m.san}`);
     }
   }
+  return chess;
+}
 
-  // Validate it's the correct player's turn
-  const isWhiteTurn = chess.turn() === 'w';
-  const correctPlayer = isWhiteTurn ? game.whitePlayerId : game.blackPlayerId;
-  if (userId !== correctPlayer) throw new Error('Not your turn');
+export async function processMove(gameId, userId, san, timeTaken) {
+  // Serialize the read-validate-write under a single transaction so two
+  // concurrent moves on the same game can't both pass the turn check on
+  // stale state. We always replay from the moves array (not PGN) so a
+  // partially written PGN can never corrupt the next move's base state.
+  const txResult = await prisma.$transaction(async (tx) => {
+    const game = await tx.game.findUnique({
+      where: { id: gameId },
+      include: { moves: { orderBy: { moveNumber: 'asc' } } },
+    });
 
-  // Make the move
-  const result = chess.move(san);
-  if (!result) throw new Error('Invalid move');
+    if (!game) throw new Error('Game not found');
+    if (game.result) throw new Error('Game is already over');
 
-  const moveNumber = game.moves.length + 1;
-  const fen = chess.fen();
+    const chess = restorePosition(game.moves);
 
-  // Save move
-  await prisma.move.create({
-    data: {
-      gameId,
-      moveNumber,
-      san: result.san,
-      uci: result.from + result.to + (result.promotion || ''),
+    const isWhiteTurn = chess.turn() === 'w';
+    const correctPlayer = isWhiteTurn ? game.whitePlayerId : game.blackPlayerId;
+    if (userId !== correctPlayer) throw new Error('Not your turn');
+
+    const result = chess.move(san);
+    if (!result) throw new Error('Invalid move');
+
+    const moveNumber = game.moves.length + 1;
+    const fen = chess.fen();
+    const uci = result.from + result.to + (result.promotion || '');
+
+    await tx.move.create({
+      data: { gameId, moveNumber, san: result.san, uci, fen, timeTaken },
+    });
+
+    await tx.game.update({
+      where: { id: gameId },
+      data: {
+        fen,
+        pgn: chess.pgn(),
+        analysisCache: null,
+        analysisEngine: null,
+        analysisUpdatedAt: null,
+      },
+    });
+
+    let finalResult = null;
+    let finalReason = null;
+    if (chess.isGameOver()) {
+      if (chess.isCheckmate()) {
+        finalResult = isWhiteTurn ? 'black' : 'white';
+        finalReason = 'checkmate';
+      } else if (chess.isStalemate()) {
+        finalResult = 'draw';
+        finalReason = 'stalemate';
+      } else if (chess.isInsufficientMaterial()) {
+        finalResult = 'draw';
+        finalReason = 'insufficient';
+      } else if (chess.isThreefoldRepetition()) {
+        finalResult = 'draw';
+        finalReason = 'threefold';
+      } else if (chess.isDraw()) {
+        finalResult = 'draw';
+        finalReason = 'draw';
+      }
+    }
+
+    return {
+      move: { san: result.san, uci },
       fen,
-      timeTaken,
-    },
-  });
-
-  // Update game fen and pgn
-  await prisma.game.update({
-    where: { id: gameId },
-    data: { fen, pgn: chess.pgn() },
+      pgn: chess.pgn(),
+      isCheck: chess.inCheck(),
+      isGameOver: chess.isGameOver(),
+      finalResult,
+      finalReason,
+    };
   });
 
   let gameOver = null;
-
-  if (chess.isGameOver()) {
-    let gameResult = null;
-    let reason = null;
-
-    if (chess.isCheckmate()) {
-      gameResult = isWhiteTurn ? 'black' : 'white'; // The player who just moved wins
-      reason = 'checkmate';
-    } else if (chess.isStalemate()) {
-      gameResult = 'draw';
-      reason = 'stalemate';
-    } else if (chess.isInsufficientMaterial()) {
-      gameResult = 'draw';
-      reason = 'insufficient';
-    } else if (chess.isThreefoldRepetition()) {
-      gameResult = 'draw';
-      reason = 'threefold';
-    } else if (chess.isDraw()) {
-      gameResult = 'draw';
-      reason = 'draw';
-    }
-
-    gameOver = await endGame(gameId, gameResult, reason);
+  if (txResult.isGameOver && txResult.finalResult) {
+    gameOver = await endGame(gameId, txResult.finalResult, txResult.finalReason);
   }
 
   return {
-    move: { san: result.san, uci: result.from + result.to + (result.promotion || '') },
-    fen,
-    pgn: chess.pgn(),
-    isCheck: chess.inCheck(),
-    isGameOver: chess.isGameOver(),
+    move: txResult.move,
+    fen: txResult.fen,
+    pgn: txResult.pgn,
+    isCheck: txResult.isCheck,
+    isGameOver: txResult.isGameOver,
     gameOver,
   };
 }
 
 export async function endGame(gameId, result, resultReason) {
+  // Idempotent claim: only one caller can transition a game from result=null
+  // to a final result. Subsequent callers (timeout race, double resign) see
+  // count===0 and return null without double-incrementing stats.
+  const claim = await prisma.game.updateMany({
+    where: { id: gameId, result: null },
+    data: { result, resultReason, endedAt: new Date() },
+  });
+  if (claim.count === 0) return null;
+
   const game = await prisma.game.findUnique({
     where: { id: gameId },
-    include: {
-      whitePlayer: true,
-      blackPlayer: true,
-    },
+    include: { whitePlayer: true, blackPlayer: true },
   });
-
-  if (!game || game.result) return null;
+  if (!game) return null;
 
   let whiteRatingAfter = game.whitePlayer.rating;
   let blackRatingAfter = game.blackPlayer.rating;
   let eloChanges = null;
 
   if (game.rated && result) {
+    // Use live gamesPlayed so K-factor reflects current state, not a stale
+    // snapshot from when this game started.
+    const [whiteNow, blackNow] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: game.whitePlayerId },
+        select: { rating: true, gamesPlayed: true },
+      }),
+      prisma.user.findUnique({
+        where: { id: game.blackPlayerId },
+        select: { rating: true, gamesPlayed: true },
+      }),
+    ]);
+
     const elo = calculateElo(
-      game.whitePlayer.rating,
-      game.blackPlayer.rating,
+      whiteNow.rating,
+      blackNow.rating,
       result,
-      game.whitePlayer.gamesPlayed,
-      game.blackPlayer.gamesPlayed
+      whiteNow.gamesPlayed,
+      blackNow.gamesPlayed
     );
     whiteRatingAfter = elo.newWhiteRating;
     blackRatingAfter = elo.newBlackRating;
     eloChanges = elo;
 
-    // Update player ratings and stats
     await Promise.all([
       prisma.user.update({
         where: { id: game.whitePlayerId },
@@ -162,7 +197,6 @@ export async function endGame(gameId, result, resultReason) {
       }),
     ]);
   } else {
-    // Update games played for unrated games
     await Promise.all([
       prisma.user.update({
         where: { id: game.whitePlayerId },
@@ -178,9 +212,6 @@ export async function endGame(gameId, result, resultReason) {
   const updatedGame = await prisma.game.update({
     where: { id: gameId },
     data: {
-      result,
-      resultReason,
-      endedAt: new Date(),
       whiteRatingBefore: game.whitePlayer.rating,
       blackRatingBefore: game.blackPlayer.rating,
       whiteRatingAfter,

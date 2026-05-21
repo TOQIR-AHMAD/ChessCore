@@ -50,9 +50,14 @@ export default function Analysis() {
     setAnalysisLoading(true);
     try {
       const { data } = await api.get(`/games/${id}/analysis`);
-      setAnalysis(data.analysis);
-      setAccuracy(data.accuracy);
+      const fetched = data.analysis || [];
+      setAnalysis(fetched);
+      setAccuracy(data.accuracy || { white: 0, black: 0 });
       if (data.opening) setOpening(data.opening);
+      // Auto-advance to the first analyzed move so the detail pane isn't blank.
+      if (fetched.length > 0 && currentMoveIndex < 0) {
+        goToMove(0);
+      }
     } catch {
       toast.error('Analysis failed');
     } finally {

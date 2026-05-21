@@ -8,7 +8,7 @@ export const useGameStore = create((set, get) => ({
   pgn: null,
   moves: [],
   currentMoveIndex: -1,
-  clock: { white: 0, black: 0, turn: 'w' },
+  clock: { white: 0, black: 0, turn: 'w', seq: 0 },
   playerColor: null, // 'white' | 'black'
   isSpectator: false,
   drawOffer: null,
@@ -52,7 +52,16 @@ export const useGameStore = create((set, get) => ({
     }
   },
 
-  updateClock: (clock) => set({ clock }),
+  updateClock: (incoming) => {
+    if (!incoming) return;
+    const current = get().clock;
+    // Reject stale snapshots. A clock_sync emitted before a move-induced
+    // switchTurn would otherwise rewind the clock visibly.
+    if (typeof incoming.seq === 'number' && typeof current.seq === 'number' && incoming.seq < current.seq) {
+      return;
+    }
+    set({ clock: { ...current, ...incoming } });
+  },
 
   setGameOver: (gameOver) => set({ gameOver, isGameActive: false }),
 
@@ -60,12 +69,18 @@ export const useGameStore = create((set, get) => ({
 
   // Analysis navigation
   goToMove: (index) => {
-    const { game, moves } = get();
+    const { moves } = get();
+    // Clamp into [-1, moves.length-1] so a stale index from a navigation
+    // event that fires while moves[] grows doesn't read past the end.
+    const target = Math.max(-1, Math.min(index, moves.length - 1));
     const chess = new Chess();
-    for (let i = 0; i <= index; i++) {
-      chess.move(moves[i].san);
+    for (let i = 0; i <= target; i++) {
+      const m = moves[i];
+      if (!m?.san) break;
+      const applied = chess.move(m.san);
+      if (!applied) break;
     }
-    set({ currentMoveIndex: index, fen: chess.fen() });
+    set({ currentMoveIndex: target, fen: chess.fen() });
   },
 
   goToPrev: () => {
@@ -90,7 +105,7 @@ export const useGameStore = create((set, get) => ({
   reset: () => set({
     game: null, chess: null, fen: null, pgn: null,
     moves: [], currentMoveIndex: -1,
-    clock: { white: 0, black: 0, turn: 'w' },
+    clock: { white: 0, black: 0, turn: 'w', seq: 0 },
     playerColor: null, isSpectator: false,
     drawOffer: null, gameOver: null, isGameActive: false,
   }),
